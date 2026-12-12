@@ -1,3 +1,4 @@
+// @vitest-environment node
 import type { SWRConfiguration } from 'swr'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,6 +28,19 @@ function drive(handler: SwrOnErrorRetry, error: unknown, rounds = 10) {
   return { revalidations }
 }
 
+const immediate: ScheduleRetry = (callback) => {
+  callback()
+}
+
+function recordDelays() {
+  const delays: number[] = []
+  const scheduleRetry: ScheduleRetry = (callback, delayMs) => {
+    delays.push(delayMs)
+    callback()
+  }
+  return { delays, scheduleRetry }
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -39,23 +53,20 @@ describe('the swr onErrorRetry contract', () => {
   })
 
   it('stops after exactly SWR_MAX_RETRIES revalidations', () => {
-    const handler = createSwrOnErrorRetry({ scheduleRetry: (callback) => callback() })
+    const handler = createSwrOnErrorRetry({ scheduleRetry: immediate })
 
     expect(drive(handler, new ApiError(500, ['Boom'])).revalidations).toBe(SWR_MAX_RETRIES)
   })
 
   it('honors a configured retry budget', () => {
-    const handler = createSwrOnErrorRetry({
-      maxRetries: 1,
-      scheduleRetry: (callback) => callback(),
-    })
+    const handler = createSwrOnErrorRetry({ maxRetries: 1, scheduleRetry: immediate })
 
     expect(drive(handler, new ApiError(0, ['Offline'])).revalidations).toBe(1)
   })
 
   it('passes the revalidator options straight back so swr keeps counting', () => {
     const revalidate = vi.fn()
-    const handler = createSwrOnErrorRetry({ scheduleRetry: (callback) => callback() })
+    const handler = createSwrOnErrorRetry({ scheduleRetry: immediate })
     const options = { retryCount: 2, dedupe: true }
 
     handler(new ApiError(500, ['Boom']), '/things', {}, revalidate, options)
@@ -64,11 +75,7 @@ describe('the swr onErrorRetry contract', () => {
   })
 
   it('treats a missing retryCount as the first attempt', () => {
-    const delays: number[] = []
-    const scheduleRetry: ScheduleRetry = (callback, delayMs) => {
-      delays.push(delayMs)
-      callback()
-    }
+    const { delays, scheduleRetry } = recordDelays()
     const handler = createSwrOnErrorRetry({ scheduleRetry })
 
     handler(new ApiError(500, ['Boom']), '/things', {}, vi.fn(), {})
@@ -77,22 +84,18 @@ describe('the swr onErrorRetry contract', () => {
     expect(delays[0]).toBeLessThanOrEqual(500)
   })
 
-  it('does not retry a deterministic 4xx or a canceled request', () => {
+  it('does not retry a deterministic 4xx', () => {
     const revalidate = vi.fn()
-    const handler = createSwrOnErrorRetry({ scheduleRetry: (callback) => callback() })
+    const handler = createSwrOnErrorRetry({ scheduleRetry: immediate })
 
     handler(new ApiError(403, ['Nope']), '/things', {}, revalidate, { retryCount: 1 })
-    handler({ code: 'ERR_CANCELED' }, '/things', {}, revalidate, { retryCount: 1 })
 
     expect(revalidate).not.toHaveBeenCalled()
   })
 
   it('takes a custom retryability predicate', () => {
     const revalidate = vi.fn()
-    const options: SwrRetryOptions = {
-      isRetryable: () => true,
-      scheduleRetry: (callback) => callback(),
-    }
+    const options: SwrRetryOptions = { isRetryable: () => true, scheduleRetry: immediate }
 
     createSwrOnErrorRetry(options)(new Error('anything'), '/things', {}, revalidate, {
       retryCount: 1,
@@ -102,13 +105,8 @@ describe('the swr onErrorRetry contract', () => {
   })
 
   it('waits out a server-provided Retry-After', () => {
-    const delays: number[] = []
-    const handler = createSwrOnErrorRetry({
-      scheduleRetry: (callback, delayMs) => {
-        delays.push(delayMs)
-        callback()
-      },
-    })
+    const { delays, scheduleRetry } = recordDelays()
+    const handler = createSwrOnErrorRetry({ scheduleRetry })
 
     handler(new ApiError(429, ['Slow down'], { retryAfterMs: 2500 }), '/things', {}, vi.fn(), {
       retryCount: 1,
@@ -142,22 +140,21 @@ describe('isRetryableSwrError', () => {
 })
 
 describe('computeSwrBackoffDelayMs', () => {
-  it('grows from 500ms with equal jitter, capped at 4s', () => {
-    expect(computeSwrBackoffDelayMs(0)).toBeGreaterThanOrEqual(250)
-    expect(computeSwrBackoffDelayMs(0)).toBeLessThanOrEqual(500)
-    expect(computeSwrBackoffDelayMs(-1)).toBeLessThanOrEqual(500)
-    expect(computeSwrBackoffDelayMs(20)).toBeGreaterThanOrEqual(2000)
-    expect(computeSwrBackoffDelayMs(20)).toBeLessThanOrEqual(4000)
+  it.each([
+    [0, 250, 500],
+    [-1, 250, 500],
+    [20, 2000, 4000],
+  ])('grows with equal jitter for attempt %i (%i..%ims)', (attempt, min, max) => {
+    const delay = computeSwrBackoffDelayMs(attempt)
+    expect(delay).toBeGreaterThanOrEqual(min)
+    expect(delay).toBeLessThanOrEqual(max)
   })
 })
 
 describe('cancellation', () => {
   it('never retries a canceled request, even under a permissive custom predicate', () => {
     const revalidate = vi.fn()
-    const handler = createSwrOnErrorRetry({
-      isRetryable: () => true,
-      scheduleRetry: (callback) => callback(),
-    })
+    const handler = createSwrOnErrorRetry({ isRetryable: () => true, scheduleRetry: immediate })
 
     handler({ code: 'ERR_CANCELED' }, '/things', {}, revalidate, { retryCount: 1 })
 

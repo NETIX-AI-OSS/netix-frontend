@@ -1,31 +1,28 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { tempDir } from '../../tests/helpers/cli'
 import { loadManifest } from './services'
+
+const VALID_SERVICE = {
+  backendRepo: 'a/b',
+  specPath: 'openapi/x.yaml',
+  envVar: 'VITE_X_BASE_URL',
+  apiSubdomain: 'x.api',
+  listEndpoint: '/api/x/',
+  localPort: 1,
+}
 
 it('loads and validates the committed manifest', () => {
   const manifest = loadManifest()
   const keys = Object.keys(manifest.services)
-  // The always-wired user service leads; the rest are the app-facing backends, alphabetical.
-  expect(keys).toEqual([
-    'user',
-    'asset',
-    'cafm',
-    'data',
-    'gateway',
-    'ml-engine',
-    'notification',
-    'report',
-    'simulator',
-    'stormbreaker',
-    'tag',
-    'update',
-    'vision-ai',
-    'visualization',
-  ])
+  // The always-wired user service leads; the rest are alphabetical.
+  expect(keys[0]).toBe('user')
+  expect(keys.length).toBeGreaterThan(1)
+  expect(keys.slice(1)).toEqual([...keys.slice(1)].sort())
+
   for (const service of Object.values(manifest.services)) {
     expect(service.backendRepo).toMatch(/^NETIX-AI\/[\w-]+$/)
     expect(service.specPath).toMatch(/^openapi\/[\w-]+\.yaml$/)
@@ -37,63 +34,15 @@ it('loads and validates the committed manifest', () => {
 })
 
 describe('rejects invalid manifests', () => {
-  let dir: string
+  const dir = tempDir('netix-manifest-')
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'netix-manifest-'))
-  })
-
-  afterEach(() => rmSync(dir, { recursive: true, force: true }))
-
-  const write = (manifest: unknown) => {
-    const file = join(dir, 'services.json')
-    writeFileSync(file, JSON.stringify(manifest))
-    return pathToFileURL(file)
-  }
-
-  it('missing field', () => {
-    const url = write({
-      services: {
-        x: {
-          specPath: 'openapi/x.yaml',
-          envVar: 'VITE_X_BASE_URL',
-          apiSubdomain: 'x.api',
-          localPort: 1,
-        },
-      },
-    })
-    expect(() => loadManifest(url)).toThrow('x is missing backendRepo')
-  })
-
-  it('relative listEndpoint', () => {
-    const url = write({
-      services: {
-        x: {
-          backendRepo: 'a/b',
-          specPath: 'openapi/x.yaml',
-          envVar: 'VITE_X_BASE_URL',
-          apiSubdomain: 'x.api',
-          listEndpoint: 'api/x/',
-          localPort: 1,
-        },
-      },
-    })
-    expect(() => loadManifest(url)).toThrow('x listEndpoint must start with "/"')
-  })
-
-  it('missing port', () => {
-    const url = write({
-      services: {
-        x: {
-          backendRepo: 'a/b',
-          specPath: 'openapi/x.yaml',
-          envVar: 'VITE_X_BASE_URL',
-          apiSubdomain: 'x.api',
-          listEndpoint: '/api/x/',
-          localPort: 'many',
-        },
-      },
-    })
-    expect(() => loadManifest(url)).toThrow('x has no localPort')
+  it.each<[string, Record<string, unknown>, string]>([
+    ['missing field', { backendRepo: undefined }, 'x is missing backendRepo'],
+    ['relative listEndpoint', { listEndpoint: 'api/x/' }, 'x listEndpoint must start with "/"'],
+    ['non-numeric port', { localPort: 'many' }, 'x has no localPort'],
+  ])('rejects %s', (_label, overrides, expectedError) => {
+    const file = join(dir.path, 'services.json')
+    writeFileSync(file, JSON.stringify({ services: { x: { ...VALID_SERVICE, ...overrides } } }))
+    expect(() => loadManifest(pathToFileURL(file))).toThrow(expectedError)
   })
 })

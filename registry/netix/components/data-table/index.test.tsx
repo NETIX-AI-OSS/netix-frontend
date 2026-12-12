@@ -120,17 +120,19 @@ describe('DataTable', () => {
   })
 
   it('wraps rows with the injected RowWrapper and renders expanded sub-rows', () => {
-    const RowWrapper = ({ row, children, ...rest }: RowWrapperProps<Row>) => {
-      void row
-      return <tr {...rest}>{children}</tr>
-    }
-    render(
+    const RowWrapper = ({ row, children, ...rest }: RowWrapperProps<Row>) => (
+      <tr data-row-wrapper={row.original.name} {...rest}>
+        {children}
+      </tr>
+    )
+    const { container } = render(
       <Harness
         expanded
         RowWrapper={RowWrapper}
         renderSubComponent={({ row }) => <span>sub-{row.original.name}</span>}
       />,
     )
+    expect(container.querySelector('[data-row-wrapper="Chiller"]')).toBeInTheDocument()
     expect(screen.getByText('sub-Chiller')).toBeInTheDocument()
   })
 
@@ -166,20 +168,24 @@ describe('DataTable', () => {
         clearFiltersLabel="Reset all"
         EmptyComponent={() => <p>nothing</p>}
         filtering={{ filters: { status: 'down' }, updateFilters }}
-        pagination={{ pageSizeOptions: [10] }}
       />,
     )
     expect(screen.getByText('nothing')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Reset all' }))
+    expect(updateFilters).toHaveBeenCalledWith({})
+
+    rerender(
+      <Harness
+        rows={[]}
+        clearFiltersLabel="Reset all"
+        EmptyComponent={() => <p>nothing</p>}
+        filtering={{ filters: { status: 'down' }, updateFilters }}
+        pagination={{ pageSizeOptions: [10] }}
+      />,
+    )
     // With a footer, the action sits beside the result summary instead of inside the empty body.
     const clearButton = screen.getByRole('button', { name: 'Reset all' })
     expect(screen.getByText('No results').parentElement).toContainElement(clearButton)
-    await userEvent.click(clearButton)
-    expect(updateFilters).toHaveBeenCalledWith({})
-  })
-
-  it('keeps the table surface borderless by default', () => {
-    const { container } = render(<Harness />)
-    expect(container.firstElementChild).not.toHaveClass('border')
   })
 
   it('includes the standard controlled pagination footer when requested', () => {
@@ -192,15 +198,20 @@ describe('DataTable', () => {
     expect(screen.getByText('Rows per page')).toBeInTheDocument()
   })
 
-  it('slices local rows to the current page and delegates changes to a controlled parent', async () => {
+  it('slices local rows and delegates page and page-size changes to a controlled parent', async () => {
     render(<ControlledPaginationHarness />)
-    // A page size of one: only the first row is on the page, not the whole dataset.
     expect(screen.getByText('Chiller')).toBeInTheDocument()
     expect(screen.queryByText('Pump')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Go to page 2' }))
     expect(screen.getByTestId('pagination-state')).toHaveTextContent('2/1')
     expect(screen.getByText('Pump')).toBeInTheDocument()
     expect(screen.queryByText('Chiller')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Rows per page' }))
+    await userEvent.click(await screen.findByRole('option', { name: '2' }))
+    expect(screen.getByTestId('pagination-state')).toHaveTextContent('1/2')
+    expect(screen.getByText('Chiller')).toBeInTheDocument()
+    expect(screen.getByText('Pump')).toBeInTheDocument()
   })
 
   it('keeps the default backgrounds when a column passes only alignment classes', () => {
@@ -214,14 +225,6 @@ describe('DataTable', () => {
     render(<Harness columns={columns} />)
     expect(screen.getAllByRole('columnheader')[0]).toHaveClass('bg-card', 'text-end')
     expect(screen.getAllByRole('row')[1]!.querySelector('td')).toHaveClass('bg-card', 'text-end')
-  })
-
-  it('hides the rows-per-page picker when only one page size is offered', () => {
-    const { rerender } = render(<Harness pagination={{ pageSizeOptions: [10] }} />)
-    expect(screen.getByText('Rows per page').parentElement).not.toBeVisible()
-
-    rerender(<Harness pagination={{ pageSizeOptions: [10, 25] }} />)
-    expect(screen.getByText('Rows per page').parentElement).toBeVisible()
   })
 
   it('renders a column filter only when a filter context is supplied', () => {

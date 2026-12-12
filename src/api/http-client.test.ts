@@ -1,3 +1,4 @@
+// @vitest-environment node
 import type { AxiosAdapter, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -120,11 +121,9 @@ describe('createHttpClient', () => {
         }),
       )
 
-    await expect(instance.get('/things')).rejects.toBeInstanceOf(ApiError)
-    await expect(instance.get('/things')).rejects.toMatchObject({
-      statusCode: 404,
-      messages: ['Gone.'],
-    })
+    const thrown = await instance.get('/things').catch((error: unknown) => error)
+    expect(thrown).toBeInstanceOf(ApiError)
+    expect(thrown).toMatchObject({ statusCode: 404, messages: ['Gone.'] })
   })
 
   it('leaves the raw rejection alone when error mapping is off', async () => {

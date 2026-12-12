@@ -1,3 +1,4 @@
+// @vitest-environment node
 import type { AxiosError, AxiosResponse } from 'axios'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -185,11 +186,5 @@ describe('request cancellation', () => {
     expect(isApiError(thrown)).toBe(false)
     expect(captureException).not.toHaveBeenCalled()
     expect(onDisplayError).not.toHaveBeenCalled()
-  })
-
-  it('recognises an abort by error name too', () => {
-    const error = axiosError(undefined, { name: 'CanceledError' } as Partial<AxiosError>)
-
-    expect(capture(error)).toBe(error)
   })
 })

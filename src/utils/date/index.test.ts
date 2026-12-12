@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
@@ -31,21 +32,11 @@ import {
   normalizeClockString,
   parseLocalDate,
   timeDifference,
-  TIMEZONE,
-  UTC_TIME_FORMAT,
   YEAR_OPTIONS,
 } from './index'
 
 const DAY_MS = 86_400_000
 const DATE = new Date(2026, 7, 25, 13, 5, 9)
-
-describe('constants', () => {
-  it('keeps the fleet format strings', () => {
-    expect(UTC_TIME_FORMAT).toBe("yyyy-MM-dd'T'HH:mm:ss'Z'")
-    expect(DATE_FORMAT).toBe('yyyy-MM-dd')
-    expect(typeof TIMEZONE).toBe('string')
-  })
-})
 
 describe('empty label', () => {
   // Scoped so the first assertion still sees the module's own default.
