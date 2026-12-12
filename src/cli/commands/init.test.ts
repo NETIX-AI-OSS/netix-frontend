@@ -1,18 +1,8 @@
 // @vitest-environment node
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-import type { ExecResult, Runner } from '../exec'
+import { makeCliRunner, MINI_TEMPLATE, tempDir } from '../../../tests/helpers/cli'
 import { init } from './init'
 
 const clack = vi.hoisted(() => ({
@@ -29,46 +19,23 @@ const clack = vi.hoisted(() => ({
 }))
 vi.mock('@clack/prompts', () => clack)
 
-const FIXTURE = fileURLToPath(new URL('../../../tests/fixtures/mini-template', import.meta.url))
-
-const ok = (stdout = ''): ExecResult => ({ code: 0, stdout, stderr: '' })
-
-const makeRunner = (failing: string[] = []) => {
-  const calls: string[] = []
-  const runner: Runner = async (command, args) => {
-    const line = [command, ...args].join(' ')
-    calls.push(line)
-    if (failing.some((pattern) => line.includes(pattern)))
-      return { code: 1, stdout: '', stderr: 'nope' }
-    if (line.includes('/contents/')) return ok('openapi: 3.1.0\n')
-    if (line.includes('/commits?')) return ok('2026-08-30T00:00:00Z\n')
-    // The preflight resolves the template's newest release tag from this list.
-    if (line.includes('/tags')) return ok('v1.0.0\nv1.0.1\n')
-    return ok()
-  }
-  return { calls, runner }
-}
-
-let parent: string
+const parent = tempDir('netix-init-')
 
 beforeEach(() => {
   vi.clearAllMocks()
-  parent = mkdtempSync(join(tmpdir(), 'netix-init-'))
 })
-
-afterEach(() => rmSync(parent, { recursive: true, force: true }))
 
 const flagsFor = (dir: string, over = {}) => ({
   dir,
   yes: true,
-  templatePath: FIXTURE,
+  templatePath: MINI_TEMPLATE,
   services: 'data,cafm',
   ...over,
 })
 
 it('scaffolds end to end with --yes and runs every post-step', async () => {
-  const dest = join(parent, 'ops-console-ui')
-  const { calls, runner } = makeRunner()
+  const dest = join(parent.path, 'ops-console-ui')
+  const { calls, runner } = makeCliRunner()
 
   await expect(init(flagsFor(dest), runner)).resolves.toBe(0)
 
@@ -88,24 +55,28 @@ it('scaffolds end to end with --yes and runs every post-step', async () => {
   expect(calls.some((line) => line.startsWith('pnpm install'))).toBe(true)
   expect(calls.some((line) => line.startsWith('pnpm generate:client'))).toBe(true)
 
-  // git runs LAST so the scaffold commit captures the pulled schemas and the
-  // lockfile, a fresh app must start with a clean tree, not untracked files.
+  // git runs LAST so the scaffold commit captures the pulled schemas and the lockfile.
   const gitAt = calls.findIndex((line) => line.startsWith('git init'))
   expect(gitAt).toBeGreaterThan(calls.findIndex((line) => line.includes('/contents/')))
   expect(gitAt).toBeGreaterThan(calls.findIndex((line) => line.startsWith('pnpm install')))
   expect(gitAt).toBeGreaterThan(calls.findIndex((line) => line.startsWith('pnpm generate:client')))
   expect(calls.at(-1)).toContain('git commit')
+
+  const [note] = clack.note.mock.calls.at(-1) as [string, string]
+  expect(note.split('\n').slice(0, 2)).toEqual(['cd ' + dest, 'pnpm dev'])
 })
 
-it('lists every unfinished step in Next steps, in the order to run them', async () => {
-  // app/client/gen is gitignored and node_modules is absent: a note that stops at
-  // `pnpm dev` sends the user to an app that will not boot.
-  const dest = join(parent, 'unfinished-ui')
-  const { runner } = makeRunner()
+it('skips turned-off post-steps and lists them in Next steps in run order', async () => {
+  const dest = join(parent.path, 'unfinished-ui')
+  const { calls, runner } = makeCliRunner()
 
   await expect(
     init(flagsFor(dest, { install: false, schemas: false, generate: false, git: false }), runner),
   ).resolves.toBe(0)
+
+  expect(calls.some((line) => line.startsWith('git init'))).toBe(false)
+  expect(calls.some((line) => line.startsWith('pnpm install'))).toBe(false)
+  expect(calls.some((line) => line.includes('/contents/'))).toBe(false)
 
   const [note] = clack.note.mock.calls.at(-1) as [string, string]
   expect(note.split('\n').slice(0, 5)).toEqual([
@@ -120,15 +91,15 @@ it('lists every unfinished step in Next steps, in the order to run them', async 
 it.each([true, false])(
   'keeps the selected library theme init in sync (install=%s)',
   async (install) => {
-    const source = join(parent, 'template')
-    cpSync(FIXTURE, source, { recursive: true })
+    const source = join(parent.path, 'template')
+    cpSync(MINI_TEMPLATE, source, { recursive: true })
     const file = join(source, 'package.json')
     const config = JSON.parse(readFileSync(file, 'utf8')) as { scripts: Record<string, string> }
     config.scripts['sync:theme-init'] = 'node scripts/sync-theme-init.mjs'
     writeFileSync(file, JSON.stringify(config))
 
-    const dest = join(parent, 'theme-probe')
-    const { calls, runner } = makeRunner()
+    const dest = join(parent.path, 'theme-probe')
+    const { calls, runner } = makeCliRunner()
     await expect(init(flagsFor(dest, { templatePath: source, install }), runner)).resolves.toBe(0)
 
     if (install) {
@@ -148,10 +119,8 @@ it.each([true, false])(
 )
 
 it('names pnpm generate:client on its own when only that step is left', async () => {
-  // `netix schema pull` ends with generate:client, so it stands in for both, but a
-  // failed generate after a good pull is the one case that needs naming.
-  const dest = join(parent, 'ungenerated-ui')
-  const { runner } = makeRunner(['pnpm generate:client'])
+  const dest = join(parent.path, 'ungenerated-ui')
+  const { runner } = makeCliRunner(['pnpm generate:client'])
 
   await expect(init(flagsFor(dest, { git: false }), runner)).resolves.toBe(0)
 
@@ -159,32 +128,9 @@ it('names pnpm generate:client on its own when only that step is left', async ()
   expect(note.split('\n').slice(0, 3)).toEqual(['cd ' + dest, 'pnpm generate:client', 'pnpm dev'])
 })
 
-it('leaves Next steps at cd + dev when everything ran', async () => {
-  const dest = join(parent, 'complete-ui')
-  const { runner } = makeRunner()
-
-  await expect(init(flagsFor(dest), runner)).resolves.toBe(0)
-
-  const [note] = clack.note.mock.calls.at(-1) as [string, string]
-  expect(note.split('\n').slice(0, 2)).toEqual(['cd ' + dest, 'pnpm dev'])
-})
-
-it('skips post-steps that were turned off', async () => {
-  const dest = join(parent, 'quiet-ui')
-  const { calls, runner } = makeRunner()
-
-  await expect(
-    init(flagsFor(dest, { git: false, install: false, schemas: false, generate: false }), runner),
-  ).resolves.toBe(0)
-
-  expect(calls.some((line) => line.startsWith('git init'))).toBe(false)
-  expect(calls.some((line) => line.startsWith('pnpm install'))).toBe(false)
-  expect(calls.some((line) => line.includes('/contents/'))).toBe(false)
-})
-
 it('wires only the always-on user service when none is selected', async () => {
-  const dest = join(parent, 'bare-ui')
-  const { calls, runner } = makeRunner()
+  const dest = join(parent.path, 'bare-ui')
+  const { calls, runner } = makeCliRunner()
 
   await expect(init(flagsFor(dest, { services: '' }), runner)).resolves.toBe(0)
 
@@ -204,56 +150,53 @@ it('wires only the always-on user service when none is selected', async () => {
 })
 
 it('keeps going when a post-step fails and says what to finish manually', async () => {
-  const dest = join(parent, 'flaky-ui')
-  const { runner } = makeRunner(['pnpm install'])
+  const dest = join(parent.path, 'flaky-ui')
+  const { runner } = makeCliRunner(['pnpm install'])
 
   await expect(init(flagsFor(dest), runner)).resolves.toBe(0)
   expect(clack.log.warn).toHaveBeenCalledWith(expect.stringContaining('finish manually'))
 })
 
 it('collects answers from prompts when flags are missing', async () => {
-  const dest = join(parent, 'asked-ui')
-  // Drive each prompt's validate too, so the inline validators are exercised.
+  const dest = join(parent.path, 'asked-ui')
   clack.text
     .mockImplementationOnce(async (opts: { validate?: (v?: string) => string | undefined }) => {
       expect(opts.validate?.('')).toBeTruthy()
       expect(opts.validate?.(dest)).toBeUndefined()
-      return dest // directory
+      return dest
     })
     .mockImplementationOnce(
       async (opts: { validate?: (v?: string) => string | undefined; defaultValue?: string }) => {
         expect(opts.validate?.('Bad Name')).toBeTruthy()
         expect(opts.validate?.('asked-ui')).toBeUndefined()
-        // empty is allowed: clack substitutes defaultValue, so validate must not reject it
         expect(opts.validate?.('')).toBeUndefined()
         expect(opts.defaultValue).toBe('asked-ui')
-        return 'asked-ui' // name
+        return 'asked-ui'
       },
     )
-    .mockResolvedValueOnce('Asked UI') // title
-    .mockResolvedValueOnce('acme.dev') // base domain
+    .mockResolvedValueOnce('Asked UI')
+    .mockResolvedValueOnce('acme.dev')
     .mockImplementationOnce(async (opts: { validate?: (v?: string) => string | undefined }) => {
       expect(opts.validate?.('nope')).toBeTruthy()
       expect(opts.validate?.('99999')).toBeTruthy()
       expect(opts.validate?.('')).toBeUndefined()
-      return '4000' // dev server port
+      return '4000'
     })
   clack.multiselect.mockResolvedValueOnce(['data'])
   clack.confirm.mockResolvedValueOnce(true)
-  const { runner } = makeRunner()
+  const { runner } = makeCliRunner()
 
-  await expect(init({ templatePath: FIXTURE }, runner)).resolves.toBe(0)
+  await expect(init({ templatePath: MINI_TEMPLATE }, runner)).resolves.toBe(0)
   expect(existsSync(join(dest, 'app/pages/profile.tsx'))).toBe(false)
   expect(readFileSync(join(dest, 'index.html'), 'utf8')).toContain('<title>Asked UI</title>')
   expect(readFileSync(join(dest, 'vite.config.ts'), 'utf8')).toContain('port: 4000,')
 
-  // The always-wired user service is not up for selection.
   const { options } = clack.multiselect.mock.calls[0]?.[0] as { options: Array<{ value: string }> }
   expect(options.map((option) => option.value)).not.toContain('user')
 })
 
 it('suggests a title without the -ui plumbing suffix', async () => {
-  const dest = join(parent, 'billing-console-ui')
+  const dest = join(parent.path, 'billing-console-ui')
   const seen: string[] = []
   clack.text.mockImplementation(async (opts: { message: string; defaultValue?: string }) => {
     seen.push(`${opts.message}=${opts.defaultValue ?? ''}`)
@@ -262,7 +205,9 @@ it('suggests a title without the -ui plumbing suffix', async () => {
   clack.multiselect.mockResolvedValueOnce(['data'])
   clack.confirm.mockResolvedValueOnce(false)
 
-  await expect(init({ dir: dest, templatePath: FIXTURE }, makeRunner().runner)).resolves.toBe(0)
+  await expect(
+    init({ dir: dest, templatePath: MINI_TEMPLATE }, makeCliRunner().runner),
+  ).resolves.toBe(0)
   expect(seen.some((s) => s === 'Display title=Billing Console')).toBe(true)
   expect(seen.some((s) => s.includes('Billing Console Ui'))).toBe(false)
   expect(readFileSync(join(dest, 'index.html'), 'utf8')).toContain('<title>Billing Console</title>')
@@ -274,30 +219,42 @@ it('cancels cleanly when the user aborts a prompt', async () => {
   clack.isCancel.mockReturnValueOnce(true)
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
 
-  await expect(init({}, makeRunner().runner)).rejects.toBe(cancelToken)
+  await expect(init({}, makeCliRunner().runner)).rejects.toBe(cancelToken)
   expect(clack.cancel).toHaveBeenCalledWith('init cancelled')
   expect(exit).toHaveBeenCalledWith(1)
   exit.mockRestore()
 })
 
 it('refuses a non-empty target directory', async () => {
-  const dest = join(parent, 'taken')
+  const dest = join(parent.path, 'taken')
   mkdirSync(dest)
   writeFileSync(join(dest, 'x'), '')
-  await expect(init(flagsFor(dest), makeRunner().runner)).resolves.toBe(1)
+  await expect(init(flagsFor(dest), makeCliRunner().runner)).resolves.toBe(1)
 })
 
 it('refuses unknown services and non-kebab names', async () => {
-  const { runner } = makeRunner()
-  await expect(init(flagsFor(join(parent, 'a-ui'), { services: 'bogus' }), runner)).resolves.toBe(1)
-  await expect(init(flagsFor(join(parent, 'b-ui'), { name: 'Bad Name' }), runner)).resolves.toBe(1)
-  await expect(init(flagsFor(join(parent, 'c-ui'), { port: '0' }), runner)).resolves.toBe(1)
+  const { runner } = makeCliRunner()
+  await expect(
+    init(flagsFor(join(parent.path, 'a-ui'), { services: 'bogus' }), runner),
+  ).resolves.toBe(1)
+  await expect(
+    init(flagsFor(join(parent.path, 'b-ui'), { name: 'Bad Name' }), runner),
+  ).resolves.toBe(1)
+  await expect(init(flagsFor(join(parent.path, 'c-ui'), { port: '0' }), runner)).resolves.toBe(1)
 })
 
-it('reports a template acquisition failure', async () => {
-  const dest = join(parent, 'no-template-ui')
+it('reports preflight and tarball template acquisition failures', async () => {
   await expect(
-    init(flagsFor(dest, { templatePath: '/not/a/real/template' }), makeRunner().runner),
+    init(
+      flagsFor(join(parent.path, 'missing-ui'), { templatePath: '/not/a/real/template' }),
+      makeCliRunner().runner,
+    ),
   ).resolves.toBe(1)
   expect(clack.log.error).toHaveBeenCalledWith(expect.stringContaining('template path not found'))
+
+  const { runner } = makeCliRunner(['tarball'])
+  await expect(
+    init({ dir: join(parent.path, 'tarball-fail-ui'), yes: true, services: 'data' }, runner),
+  ).resolves.toBe(1)
+  expect(clack.log.error).toHaveBeenCalledWith(expect.stringContaining('nope'))
 })

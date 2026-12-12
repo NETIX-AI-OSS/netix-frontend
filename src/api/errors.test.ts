@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 import { ApiError, getErrorStatusCode, isApiError, isRetryableStatus } from './errors'
@@ -47,8 +48,9 @@ describe('getErrorStatusCode', () => {
     expect(getErrorStatusCode(new ApiError(404, ['Nope']))).toBe(404)
   })
 
-  it('reads a raw axios response', () => {
+  it('reads a raw axios or response-shaped error', () => {
     expect(getErrorStatusCode({ isAxiosError: true, response: { status: 503 } })).toBe(503)
+    expect(getErrorStatusCode({ response: { status: 500 } })).toBe(500)
   })
 
   it('treats a response-less axios error as the network sentinel', () => {
@@ -59,7 +61,6 @@ describe('getErrorStatusCode', () => {
   it('returns null for anything else', () => {
     expect(getErrorStatusCode(new Error('boom'))).toBeNull()
     expect(getErrorStatusCode('boom')).toBeNull()
-    expect(getErrorStatusCode({ response: { status: 500 } })).toBe(500)
   })
 })
 

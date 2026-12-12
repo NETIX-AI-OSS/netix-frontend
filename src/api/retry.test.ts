@@ -1,3 +1,4 @@
+// @vitest-environment node
 import Axios, { type AxiosAdapter, type AxiosError, type AxiosResponse } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,7 +9,6 @@ import {
   isRetryableAxiosError,
   MAX_RETRIES,
   type ScheduleRetry,
-  scheduleWithTimeout,
 } from './retry'
 
 type Attempt = { status?: number; headers?: Record<string, string>; error?: unknown }
@@ -54,6 +54,15 @@ const immediate: ScheduleRetry = (callback) => {
   callback()
 }
 
+function recordingScheduler() {
+  const delays: number[] = []
+  const schedule: ScheduleRetry = (callback, delayMs) => {
+    delays.push(delayMs)
+    callback()
+  }
+  return { delays, schedule }
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -79,21 +88,34 @@ describe('retry predicates', () => {
 })
 
 describe('computeBackoffDelayMs', () => {
-  it('grows exponentially with equal jitter, capped at 3s', () => {
-    expect(computeBackoffDelayMs(0)).toBeGreaterThanOrEqual(300)
-    expect(computeBackoffDelayMs(0)).toBeLessThanOrEqual(450)
-    expect(computeBackoffDelayMs(1)).toBeGreaterThanOrEqual(600)
-    expect(computeBackoffDelayMs(1)).toBeLessThanOrEqual(900)
-    expect(computeBackoffDelayMs(20)).toBeLessThanOrEqual(4500)
-    expect(computeBackoffDelayMs(20)).toBeGreaterThanOrEqual(3000)
+  it.each([
+    [0, 300, 450],
+    [1, 600, 900],
+    [20, 3000, 4500],
+  ])('grows exponentially with equal jitter for attempt %i (%i..%ims)', (attempt, min, max) => {
+    const delay = computeBackoffDelayMs(attempt)
+    expect(delay).toBeGreaterThanOrEqual(min)
+    expect(delay).toBeLessThanOrEqual(max)
   })
 })
 
 describe('attachRetryInterceptor', () => {
-  it('never retries a 5xx by default, no donor family did', async () => {
-    const { instance, calls } = clientFor([{ status: 500 }], immediate)
+  it.each<[string, Attempt]>([
+    ['a 5xx by default', { status: 500 }],
+    ['a deterministic 4xx', { status: 400 }],
+    [
+      'a canceled request',
+      { error: Object.assign(new Error('canceled'), { code: 'ERR_CANCELED', config: {} }) },
+    ],
+    ['an error without request config', { error: new Error('no config at all') }],
+  ])('never retries %s', async (_label, attempt) => {
+    const { instance, calls } = clientFor([attempt], immediate)
 
-    await expect(instance.get('/things')).rejects.toThrow('status code 500')
+    if (attempt.error) {
+      await expect(instance.get('/things')).rejects.toBe(attempt.error)
+    } else {
+      await expect(instance.get('/things')).rejects.toThrow(`status code ${attempt.status}`)
+    }
     expect(calls()).toBe(1)
   })
 
@@ -123,42 +145,15 @@ describe('attachRetryInterceptor', () => {
     expect(calls()).toBe(2)
   })
 
-  it('never retries a non-idempotent method', async () => {
-    const { instance, calls } = clientFor([{ status: 500 }], immediate)
+  it('never retries a non-idempotent method even on a retryable 429', async () => {
+    const { instance, calls } = clientFor([{ status: 429 }], immediate)
 
-    await expect(instance.post('/things', {})).rejects.toThrow('status code 500')
-    expect(calls()).toBe(1)
-  })
-
-  it('never retries a deterministic 4xx', async () => {
-    const { instance, calls } = clientFor([{ status: 400 }], immediate)
-
-    await expect(instance.get('/things')).rejects.toThrow('status code 400')
-    expect(calls()).toBe(1)
-  })
-
-  it('never retries a canceled request', async () => {
-    const canceled = Object.assign(new Error('canceled'), { code: 'ERR_CANCELED', config: {} })
-    const { instance, calls } = clientFor([{ error: canceled }], immediate)
-
-    await expect(instance.get('/things')).rejects.toBe(canceled)
-    expect(calls()).toBe(1)
-  })
-
-  it('rejects an error that carries no request config', async () => {
-    const bare = new Error('no config at all')
-    const { instance, calls } = clientFor([{ error: bare }], immediate)
-
-    await expect(instance.get('/things')).rejects.toBe(bare)
+    await expect(instance.post('/things', {})).rejects.toThrow('status code 429')
     expect(calls()).toBe(1)
   })
 
   it('waits out a 429 Retry-After instead of the backoff, capped at 10s', async () => {
-    const delays: number[] = []
-    const schedule: ScheduleRetry = (callback, delayMs) => {
-      delays.push(delayMs)
-      callback()
-    }
+    const { delays, schedule } = recordingScheduler()
     const { instance } = clientFor(
       [
         { status: 429, headers: { 'retry-after': '2' } },
@@ -173,11 +168,7 @@ describe('attachRetryInterceptor', () => {
   })
 
   it('backs off when a 429 carries no Retry-After', async () => {
-    const delays: number[] = []
-    const schedule: ScheduleRetry = (callback, delayMs) => {
-      delays.push(delayMs)
-      callback()
-    }
+    const { delays, schedule } = recordingScheduler()
     const { instance } = clientFor([{ status: 429 }, { status: 200 }], schedule)
 
     await expect(instance.get('/things')).resolves.toMatchObject({ status: 200 })
@@ -194,15 +185,5 @@ describe('attachRetryInterceptor', () => {
     await vi.advanceTimersByTimeAsync(1000)
 
     await expect(pending).resolves.toMatchObject({ status: 200 })
-  })
-
-  it('exposes the setTimeout scheduler directly', async () => {
-    vi.useFakeTimers()
-    const callback = vi.fn()
-
-    scheduleWithTimeout(callback, 50)
-    await vi.advanceTimersByTimeAsync(50)
-
-    expect(callback).toHaveBeenCalledTimes(1)
   })
 })

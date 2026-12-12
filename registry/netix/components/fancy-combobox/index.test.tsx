@@ -46,14 +46,16 @@ describe('FancyCombobox', () => {
     expect(screen.getByText('NA')).toBeInTheDocument()
   })
 
-  it('renders badges up to maxCount plus an overflow badge', () => {
+  it('renders badges up to maxCount, falls back to raw value for unknown ids, and shows overflow', () => {
     render(
-      <FancyCombobox options={options} multiple value={['a', 'b', 'c']} onValueChange={vi.fn()} />,
+      <FancyCombobox options={options} multiple value={['a', 'zz', 'c']} onValueChange={vi.fn()} />,
     )
+    expect(screen.getByText('Alpha')).toBeInTheDocument()
+    expect(screen.getByText('zz')).toBeInTheDocument()
     expect(screen.getByText('+ 1')).toBeInTheDocument()
   })
 
-  it('toggles a badge off and clears everything', async () => {
+  it('toggles a badge off and clears everything without opening the popover', async () => {
     const onValueChange = vi.fn()
     const { container } = render(
       <FancyCombobox options={options} multiple value={['a', 'b']} onValueChange={onValueChange} />,
@@ -61,9 +63,11 @@ describe('FancyCombobox', () => {
     const icons = container.querySelectorAll('.lucide-x')
     await userEvent.click(icons[0] as Element)
     expect(onValueChange).toHaveBeenCalledWith(['b'])
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 
     await userEvent.click(icons[icons.length - 1] as Element)
     expect(onValueChange).toHaveBeenLastCalledWith([])
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
 
   it('selects one option and closes in single mode', async () => {
@@ -101,7 +105,7 @@ describe('FancyCombobox', () => {
     expect(onValueChange).toHaveBeenCalledWith([])
   })
 
-  it('pops the last value on backspace in an empty search box and opens on Enter', async () => {
+  it('pops the last value on backspace only when search is empty, and keeps popover open on Enter', async () => {
     const onValueChange = vi.fn()
     render(
       <FancyCombobox
@@ -114,18 +118,28 @@ describe('FancyCombobox', () => {
     )
     await userEvent.click(screen.getAllByRole('button')[0] as Element)
     const search = await screen.findByRole('searchbox')
+    await userEvent.type(search, 'x{Backspace}')
+    expect(onValueChange).not.toHaveBeenCalled()
     await userEvent.type(search, '{Backspace}')
     expect(onValueChange).toHaveBeenCalledWith(['a'])
     await userEvent.type(search, '{Enter}')
     expect(screen.getByRole('searchbox')).toBeInTheDocument()
   })
 
-  it('closes on Escape and swallows scroll gestures', async () => {
-    render(<FancyCombobox options={options} onValueChange={vi.fn()} />)
+  it('closes on Escape and stops scroll gestures from bubbling out of the popover', async () => {
+    const onWheel = vi.fn()
+    const onTouchMove = vi.fn()
+    render(
+      <div onWheel={onWheel} onTouchMove={onTouchMove}>
+        <FancyCombobox options={options} onValueChange={vi.fn()} />
+      </div>,
+    )
     await userEvent.click(screen.getByRole('button'))
     const list = await screen.findByRole('listbox')
     fireEvent.wheel(list)
     fireEvent.touchMove(list)
+    expect(onWheel).not.toHaveBeenCalled()
+    expect(onTouchMove).not.toHaveBeenCalled()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
   })
@@ -153,8 +167,8 @@ describe('FancyCombobox', () => {
     await waitFor(() => expect(onLoadMore).toHaveBeenCalled())
   })
 
-  it('holds off while a page is already in flight', async () => {
-    installObserver(false)
+  it('holds off while a page is already in flight even when sentinel is visible', async () => {
+    installObserver(true)
     const onLoadMore = vi.fn()
     render(
       <FancyCombobox

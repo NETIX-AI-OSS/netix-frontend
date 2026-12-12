@@ -1,45 +1,40 @@
 // @vitest-environment node
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { fail, ok, tempDir } from '../../tests/helpers/cli'
 import type { ExecResult, Runner } from './exec'
 import { acquireTemplate, newestReleaseTag, resolveTemplate } from './template'
 
-const ok = (stdout = ''): ExecResult => ({ code: 0, stdout, stderr: '' })
-const fail = (stderr = 'nope'): ExecResult => ({ code: 1, stdout: '', stderr })
-
-let dest: string
-
-beforeEach(() => {
-  dest = mkdtempSync(join(tmpdir(), 'netix-template-'))
-})
-
-afterEach(() => rmSync(dest, { recursive: true, force: true }))
+const dir = tempDir('netix-template-')
 
 describe('local template path', () => {
-  it('copies the tree but not .git/node_modules/dist', async () => {
-    const source = mkdtempSync(join(tmpdir(), 'netix-src-'))
+  it('copies the tree but not .git/node_modules/dist/coverage', async () => {
+    const source = dir.extra('netix-src-')
     writeFileSync(join(source, 'package.json'), '{}')
     mkdirSync(join(source, 'app'))
     writeFileSync(join(source, 'app/main.tsx'), '')
-    for (const skip of ['.git', 'node_modules', 'dist']) {
+    for (const skip of ['.git', 'node_modules', 'dist', 'coverage']) {
       mkdirSync(join(source, skip))
       writeFileSync(join(source, skip, 'x'), '')
     }
 
-    const { source: label } = await acquireTemplate({ dest, ref: 'unused', templatePath: source })
+    const { source: label } = await acquireTemplate({
+      dest: dir.path,
+      ref: 'unused',
+      templatePath: source,
+    })
     expect(label).toBe(source)
-    expect(existsSync(join(dest, 'package.json'))).toBe(true)
-    expect(existsSync(join(dest, 'app/main.tsx'))).toBe(true)
-    for (const skip of ['.git', 'node_modules', 'dist'])
-      expect(existsSync(join(dest, skip))).toBe(false)
-    rmSync(source, { recursive: true, force: true })
+    expect(existsSync(join(dir.path, 'package.json'))).toBe(true)
+    expect(existsSync(join(dir.path, 'app/main.tsx'))).toBe(true)
+    for (const skip of ['.git', 'node_modules', 'dist', 'coverage']) {
+      expect(existsSync(join(dir.path, skip))).toBe(false)
+    }
   })
 
   it('rejects a missing path', async () => {
     await expect(
-      acquireTemplate({ dest, ref: 'x', templatePath: '/definitely/not/here' }),
+      acquireTemplate({ dest: dir.path, ref: 'x', templatePath: '/definitely/not/here' }),
     ).rejects.toThrow('template path not found')
   })
 })
@@ -47,7 +42,7 @@ describe('local template path', () => {
 describe('github tarball path', () => {
   it('requires gh', async () => {
     const runner: Runner = async () => fail()
-    await expect(acquireTemplate({ dest, ref: 'v1', runner })).rejects.toThrow(
+    await expect(acquireTemplate({ dest: dir.path, ref: 'v1', runner })).rejects.toThrow(
       'GitHub CLI (gh) is required',
     )
   })
@@ -55,7 +50,9 @@ describe('github tarball path', () => {
   it('requires gh auth', async () => {
     const runner: Runner = async (_, args) =>
       args.join(' ').includes('command -v gh') ? ok('/usr/bin/gh') : fail()
-    await expect(acquireTemplate({ dest, ref: 'v1', runner })).rejects.toThrow('not authenticated')
+    await expect(acquireTemplate({ dest: dir.path, ref: 'v1', runner })).rejects.toThrow(
+      'not authenticated',
+    )
   })
 
   it('downloads via gh api piped into tar', async () => {
@@ -64,16 +61,16 @@ describe('github tarball path', () => {
       calls.push(args.join(' '))
       return ok('ok')
     }
-    const { source } = await acquireTemplate({ dest, ref: 'v9.9.9', runner })
+    const { source } = await acquireTemplate({ dest: dir.path, ref: 'v9.9.9', runner })
     expect(source).toBe('NETIX-AI/frontend-template@v9.9.9')
     expect(calls.at(-1)).toContain('gh api repos/NETIX-AI/frontend-template/tarball/v9.9.9')
-    expect(calls.at(-1)).toContain(`tar -xz --strip-components=1 -C '${dest}'`)
+    expect(calls.at(-1)).toContain(`tar -xz --strip-components=1 -C '${dir.path}'`)
   })
 
   it('surfaces a tarball failure', async () => {
     const runner: Runner = async (_, args) =>
       args.join(' ').includes('tarball') ? fail('404') : ok('ok')
-    await expect(acquireTemplate({ dest, ref: 'v1', runner })).rejects.toThrow('404')
+    await expect(acquireTemplate({ dest: dir.path, ref: 'v1', runner })).rejects.toThrow('404')
   })
 })
 
@@ -97,9 +94,8 @@ describe('resolveTemplate (preflight, before any prompt)', () => {
       args.join(' ').includes(pattern) ? result : ok('ok')
 
   it('passes for an existing local template path', async () => {
-    const source = mkdtempSync(join(tmpdir(), 'netix-src-'))
+    const source = dir.extra('netix-src-')
     await expect(resolveTemplate({ templatePath: source })).resolves.toEqual({ ref: 'local' })
-    rmSync(source, { recursive: true, force: true })
   })
 
   it('reports a missing local template path', async () => {

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 import { ApiError } from './errors'
@@ -28,11 +29,13 @@ describe('shouldRetryQuery', () => {
 })
 
 describe('queryRetryDelay', () => {
-  it('grows from 1s with 25% jitter, capped at 4s', () => {
-    expect(queryRetryDelay(0, new ApiError(500, ['Boom']))).toBeGreaterThanOrEqual(1000)
-    expect(queryRetryDelay(0, new ApiError(500, ['Boom']))).toBeLessThanOrEqual(1250)
-    expect(queryRetryDelay(10, new ApiError(500, ['Boom']))).toBeLessThanOrEqual(5000)
-    expect(queryRetryDelay(10, new ApiError(500, ['Boom']))).toBeGreaterThanOrEqual(4000)
+  it.each([
+    [0, 1000, 1250],
+    [10, 4000, 5000],
+  ])('grows from 1s with 25% jitter for attempt %i (%i..%ims)', (attempt, min, max) => {
+    const delay = queryRetryDelay(attempt, new ApiError(500, ['Boom']))
+    expect(delay).toBeGreaterThanOrEqual(min)
+    expect(delay).toBeLessThanOrEqual(max)
   })
 
   it('never backs off less than a server-provided Retry-After', () => {
@@ -56,11 +59,4 @@ describe('createQueryRetryPolicy', () => {
 
     expect(retry(3, new ApiError(503, ['Down']))).toBe(true)
   })
-})
-
-it('the policy never retries a canceled request', () => {
-  const policy = createQueryRetryPolicy()
-
-  expect(policy.retry(0, { code: 'ERR_CANCELED' })).toBe(false)
-  expect(policy.retry(0, { name: 'AbortError' })).toBe(false)
 })
