@@ -64,46 +64,50 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  // The storage spies below would otherwise leak into every later test in this file.
   vi.restoreAllMocks()
 })
 
-it('follows the OS by default and applies the class plus color-scheme', () => {
+it('follows the OS by default and applies the class, color-scheme, and default style', () => {
   stubMatchMedia(true)
   setup()
   expect(state()).toBe('system/dark')
   expect(root.classList.contains('dark')).toBe(true)
   expect(root.style.colorScheme).toBe('dark')
+  expect(style()).toBe('nova')
+  expect(root.getAttribute('data-style')).toBe('nova')
 })
 
-it('restores the stored choice over the default', () => {
+it('restores stored theme over defaultTheme and honors defaultTheme when empty', () => {
   localStorage.setItem(THEME_STORAGE_KEY, 'dark')
-  setup({ defaultTheme: 'light' })
+  const { unmount } = setup({ defaultTheme: 'light' })
   expect(state()).toBe('dark/dark')
-})
 
-it('honours defaultTheme when nothing is stored', () => {
+  unmount()
+  localStorage.clear()
   setup({ defaultTheme: 'light' })
   expect(state()).toBe('light/light')
 })
 
-it('reads its defaults from the <html> dataset the pre-paint script uses', () => {
+it('reads defaults from the <html> dataset and lets explicit props override them', async () => {
   root.dataset.themeKey = 'acme-theme'
   root.dataset.defaultTheme = 'dark'
+  root.dataset.styleKey = 'acme-style'
+  root.dataset.defaultStyle = 'rhea'
   localStorage.setItem('acme-theme', 'light')
-  setup()
+
+  const first = setup()
   expect(state()).toBe('light/light')
+  expect(style()).toBe('rhea')
+  first.unmount()
 
   localStorage.clear()
-  setup()
-  expect(screen.getAllByTestId('state').at(-1)?.textContent).toBe('dark/dark')
-})
+  const second = setup()
+  expect(state()).toBe('dark/dark')
+  second.unmount()
 
-it('lets explicit props override the dataset', async () => {
-  root.dataset.themeKey = 'acme-theme'
-  root.dataset.defaultTheme = 'dark'
-  setup({ defaultTheme: 'light', storageKey: 'prop-theme' })
+  setup({ defaultTheme: 'light', storageKey: 'prop-theme', defaultStyle: 'nova' })
   expect(state()).toBe('light/light')
+  expect(style()).toBe('nova')
   await userEvent.click(screen.getByRole('button', { name: 'dark' }))
   expect(localStorage.getItem('prop-theme')).toBe('dark')
   expect(localStorage.getItem('acme-theme')).toBeNull()
@@ -122,23 +126,45 @@ it('falls back to the fleet defaults without a document', () => {
   })
 })
 
-it('persists a new choice under the shared key and swaps the class', async () => {
-  setup()
-  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
-  expect(state()).toBe('dark/dark')
-  expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
-  expect(root.classList.contains('light')).toBe(false)
-})
+it.each([
+  ['theme (default key)', {}, 'dark', THEME_STORAGE_KEY, 'dark', null],
+  [
+    'theme (custom key)',
+    { storageKey: 'app-theme' },
+    'dark',
+    'app-theme',
+    'dark',
+    THEME_STORAGE_KEY,
+  ],
+  ['style (default key)', {}, 'rhea', STYLE_STORAGE_KEY, 'rhea', null],
+  [
+    'style (custom key)',
+    { styleStorageKey: 'app-style' },
+    'rhea',
+    'app-style',
+    'rhea',
+    STYLE_STORAGE_KEY,
+  ],
+] as const)(
+  'persists %s and updates document attributes',
+  async (_label, props, button, expectedKey, expectedVal, untouchedKey) => {
+    setup(props)
+    await userEvent.click(screen.getByRole('button', { name: button }))
+    expect(localStorage.getItem(expectedKey)).toBe(expectedVal)
+    if (untouchedKey) expect(localStorage.getItem(untouchedKey)).toBeNull()
+    if (button === 'dark') {
+      expect(state()).toBe('dark/dark')
+      expect(root.classList.contains('light')).toBe(false)
+    } else {
+      expect(style()).toBe('rhea')
+      expect(root.getAttribute('data-style')).toBe('rhea')
+    }
+  },
+)
 
-it('writes to a custom storage key', async () => {
-  setup({ storageKey: 'app-theme' })
-  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
-  expect(localStorage.getItem('app-theme')).toBe('dark')
-  expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull()
-})
-
-it('tracks a live OS change only while following the system', async () => {
-  setup()
+it('tracks a live OS change only while following system and drops the listener on unmount', async () => {
+  const { unmount } = setup()
+  expect(listeners.size).toBe(1)
   expect(state()).toBe('system/light')
   act(() => listeners.forEach((handler) => handler({ matches: true } as MediaQueryListEvent)))
   expect(state()).toBe('system/dark')
@@ -146,28 +172,20 @@ it('tracks a live OS change only while following the system', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'dark' }))
   act(() => listeners.forEach((handler) => handler({ matches: false } as MediaQueryListEvent)))
   expect(state()).toBe('dark/dark')
-})
 
-it('drops the OS listener on unmount', () => {
-  const { unmount } = setup()
-  expect(listeners.size).toBe(1)
   unmount()
   expect(listeners.size).toBe(0)
 })
 
-it('still applies a theme when storage reads throw', () => {
+it('still applies choices when storage reads or writes throw', async () => {
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new Error('blocked')
   })
-  setup({ defaultTheme: 'dark' })
-  expect(state()).toBe('dark/dark')
-})
-
-it('still applies a theme when storage writes throw', async () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new Error('blocked')
   })
-  setup()
+  setup({ defaultTheme: 'light' })
+  expect(state()).toBe('light/light')
   await userEvent.click(screen.getByRole('button', { name: 'dark' }))
   expect(state()).toBe('dark/dark')
 })
@@ -179,71 +197,24 @@ it('degrades to light where matchMedia is missing', () => {
   expect(listeners.size).toBe(0)
 })
 
-it('returns the inert default outside a provider', () => {
+it('returns the inert defaults outside a provider for both theme and style', () => {
   render(<Probe />)
   expect(state()).toBe('system/light')
+  expect(style()).toBe('nova')
   expect(() => screen.getByRole('button', { name: 'dark' }).click()).not.toThrow()
+  expect(() => screen.getByRole('button', { name: 'rhea' }).click()).not.toThrow()
 })
 
-describe('style axis', () => {
-  it('applies the default style as a data-style attribute', () => {
-    setup()
-    expect(style()).toBe('nova')
-    expect(root.getAttribute('data-style')).toBe('nova')
-  })
+it('restores a valid stored style independently of theme and ignores invalid stored styles', async () => {
+  localStorage.setItem(STYLE_STORAGE_KEY, 'rhea')
+  const first = setup({ defaultTheme: 'light' })
+  expect(style()).toBe('rhea')
+  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
+  expect(style()).toBe('rhea')
+  expect(state()).toBe('dark/dark')
+  first.unmount()
 
-  it('restores the stored style and keeps it independent of the theme', async () => {
-    localStorage.setItem(STYLE_STORAGE_KEY, 'rhea')
-    setup({ defaultTheme: 'light' })
-    expect(style()).toBe('rhea')
-    await userEvent.click(screen.getByRole('button', { name: 'dark' }))
-    expect(style()).toBe('rhea')
-    expect(state()).toBe('dark/dark')
-  })
-
-  it('ignores a stored value that is not a shipped style', () => {
-    localStorage.setItem(STYLE_STORAGE_KEY, 'not-a-style')
-    setup()
-    expect(style()).toBe('nova')
-  })
-
-  it('reads its defaults from the <html> dataset, and lets props win', () => {
-    root.dataset.styleKey = 'acme-style'
-    root.dataset.defaultStyle = 'rhea'
-    setup()
-    expect(style()).toBe('rhea')
-
-    setup({ defaultStyle: 'nova' })
-    expect(screen.getAllByTestId('style').at(-1)?.textContent).toBe('nova')
-  })
-
-  it('persists a new style under the shared key and repaints the attribute', async () => {
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'rhea' }))
-    expect(style()).toBe('rhea')
-    expect(root.getAttribute('data-style')).toBe('rhea')
-    expect(localStorage.getItem(STYLE_STORAGE_KEY)).toBe('rhea')
-  })
-
-  it('writes to a custom style storage key', async () => {
-    setup({ styleStorageKey: 'app-style' })
-    await userEvent.click(screen.getByRole('button', { name: 'rhea' }))
-    expect(localStorage.getItem('app-style')).toBe('rhea')
-    expect(localStorage.getItem(STYLE_STORAGE_KEY)).toBeNull()
-  })
-
-  it('still applies a style when storage throws', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
-    })
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'rhea' }))
-    expect(style()).toBe('rhea')
-  })
-
-  it('returns the inert default outside a provider', () => {
-    render(<Probe />)
-    expect(style()).toBe('nova')
-    expect(() => screen.getByRole('button', { name: 'rhea' }).click()).not.toThrow()
-  })
+  localStorage.setItem(STYLE_STORAGE_KEY, 'not-a-style')
+  setup()
+  expect(style()).toBe('nova')
 })

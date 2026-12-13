@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 import { FALLBACK_UPLOAD_FILENAME, toSafeUploadFilename } from './filename'

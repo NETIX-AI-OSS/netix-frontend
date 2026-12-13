@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { createInstance, type i18n as I18nInstance, type Resource } from 'i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,13 +14,24 @@ import {
 
 const PENDING = 'organization-locale:pending-language:v1:7:9'
 
-const effective = (language: string): EffectiveLocale => ({
+const deferred = <T = void>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+const effective = (
+  language: string,
+  translations: LocaleTranslations = { hello: language },
+): EffectiveLocale => ({
   application: 'app',
   requested_language: language,
   resolved_language: language,
   available_languages: ['en', 'ar'],
   revision: '1',
-  translations: { hello: language },
+  translations,
 })
 
 const makeStorage = (initial: Record<string, string> = {}) => {
@@ -89,6 +101,38 @@ const setup = ({
       baseUrl = value
     },
   }
+}
+
+const defaultResources = (): Resource => ({
+  en: {
+    translation: { hello: 'Hello', copilot: { title: 'Copilot' }, _common: { close: 'Close' } },
+  },
+  ar: { translation: { hello: 'مرحبا', copilot: { title: 'مساعد' } } },
+  ru: { translation: { hello: 'Здравствуйте', copilot: { title: 'Помощник' } } },
+  fr: { translation: { hello: 'Bonjour', _common: { close: 'Fermer' } } },
+  de: { translation: { hello: 'Hallo' } },
+})
+
+const setupReal = async ({
+  runtime = makeRuntime(),
+  initial,
+  healthGate = false,
+}: {
+  runtime?: ReturnType<typeof makeRuntime>
+  initial?: Record<string, string>
+  healthGate?: boolean
+} = {}) => {
+  const i18n = createInstance()
+  await i18n.init({ resources: defaultResources(), lng: 'en', fallbackLng: 'en' })
+  const { storage, store } = makeStorage(initial)
+  const locale = createOrganizationLocale({
+    i18n,
+    storage,
+    createRuntime: () => runtime,
+    getApiBaseUrl: () => 'https://um',
+    healthGate,
+  })
+  return { i18n, locale, storage, store, runtime }
 }
 
 describe('localeIdentity', () => {
@@ -170,53 +214,31 @@ describe('applyEffectiveLocale', () => {
   })
 
   describe('against a real i18next instance', () => {
-    // i18next adopts the resources object as its live store, so each instance needs its own.
-    const resources = (): Resource => ({
-      en: { translation: { hello: 'Hello', copilot: { title: 'Copilot' } } },
-      ar: { translation: { hello: 'مرحبا', copilot: { title: 'مساعد' } } },
-      ru: { translation: { hello: 'Здравствуйте', copilot: { title: 'Помощник' } } },
-    })
-    const served = (language: string, translations: LocaleTranslations): EffectiveLocale => ({
-      ...effective(language),
-      translations,
-    })
-    const real = (runtime = makeRuntime()) => {
-      const i18n = createInstance()
-      void i18n.init({ resources: resources(), lng: 'en', fallbackLng: 'en' })
-      const locale = createOrganizationLocale({
-        i18n,
-        storage: makeStorage().storage,
-        createRuntime: () => runtime,
-        getApiBaseUrl: () => 'https://um',
-      })
-      return { i18n, locale }
-    }
-
     it('keeps bundled keys the server catalogue lacks and lets server values win', async () => {
-      const { i18n, locale } = real()
-      await locale.applyEffectiveLocale(served('en', { hello: 'Hi' }))
+      const { i18n, locale } = await setupReal()
+      await locale.applyEffectiveLocale(effective('en', { hello: 'Hi' }))
       expect(i18n.t('hello')).toBe('Hi')
       expect(i18n.t('copilot.title')).toBe('Copilot')
     })
 
     it('reverts a key the server dropped on refresh to its bundled value', async () => {
-      const { i18n, locale } = real()
-      await locale.applyEffectiveLocale(served('en', { hello: 'Hi', extra: 'Extra' }))
-      await locale.applyEffectiveLocale(served('en', { copilot: { title: 'Assistant' } }))
+      const { i18n, locale } = await setupReal()
+      await locale.applyEffectiveLocale(effective('en', { hello: 'Hi', extra: 'Extra' }))
+      await locale.applyEffectiveLocale(effective('en', { copilot: { title: 'Assistant' } }))
       expect(i18n.t('hello')).toBe('Hello')
       expect(i18n.t('copilot.title')).toBe('Assistant')
       expect(i18n.exists('extra')).toBe(false)
     })
 
     it('restores bundled text for the previous language when applying another', async () => {
-      const { i18n, locale } = real()
-      await locale.applyEffectiveLocale(served('ar', { hello: 'أهلا' }))
-      await locale.applyEffectiveLocale(served('en', { hello: 'Hi' }))
+      const { i18n, locale } = await setupReal()
+      await locale.applyEffectiveLocale(effective('ar', { hello: 'أهلا' }))
+      await locale.applyEffectiveLocale(effective('en', { hello: 'Hi' }))
       expect(i18n.getResourceBundle('ar', 'translation')).toEqual({
         hello: 'مرحبا',
         copilot: { title: 'مساعد' },
       })
-      expect(i18n.getResourceBundle('en', 'translation')).toEqual({
+      expect(i18n.getResourceBundle('en', 'translation')).toMatchObject({
         hello: 'Hi',
         copilot: { title: 'Copilot' },
       })
@@ -225,13 +247,13 @@ describe('applyEffectiveLocale', () => {
     it('applies the cached catalogue then the refreshed one without leaking cached keys', async () => {
       const runtime = makeRuntime({
         hydrate: vi.fn(() =>
-          Promise.resolve({ locale: served('en', { hello: 'Cached', stale: 'x' }) }),
+          Promise.resolve({ locale: effective('en', { hello: 'Cached', stale: 'x' }) }),
         ),
         refreshEffective: vi.fn(() =>
-          Promise.resolve({ locale: served('en', { hello: 'Fresh' }) }),
+          Promise.resolve({ locale: effective('en', { hello: 'Fresh' }) }),
         ),
       })
-      const { i18n, locale } = real(runtime)
+      const { i18n, locale } = await setupReal({ runtime })
       await locale.refreshOrganizationLocale(user, 'en')
       expect(i18n.t('hello')).toBe('Fresh')
       expect(i18n.t('copilot.title')).toBe('Copilot')
@@ -241,11 +263,11 @@ describe('applyEffectiveLocale', () => {
     it('uses the exact locale cache when a new preference cannot sync', async () => {
       const runtime = makeRuntime({
         hydrate: vi.fn(async (_identity, language) =>
-          language === 'ru' ? { locale: served('ru', { hello: 'Cached Russian' }) } : null,
+          language === 'ru' ? { locale: effective('ru', { hello: 'Cached Russian' }) } : null,
         ),
         setPreferredLanguage: vi.fn(async () => false),
       })
-      const { i18n, locale } = real(runtime)
+      const { i18n, locale } = await setupReal({ runtime })
       await locale.refreshOrganizationLocale(user, 'en')
       await locale.changeOrganizationLanguage('ru')
 
@@ -255,14 +277,14 @@ describe('applyEffectiveLocale', () => {
     })
 
     it('falls back to the bundled catalog after an earlier server overlay is retired', async () => {
-      const { i18n, locale } = real(makeRuntime())
+      const { i18n, locale } = await setupReal()
       await locale.applyEffectiveLocale(
-        served('en', { hello: 'English override', stale: 'old terminology' }),
+        effective('en', { hello: 'English override', stale: 'old terminology' }),
       )
       await locale.applyEffectiveLocale(
-        served('ru', { hello: 'Russian override', stale: 'old translation' }),
+        effective('ru', { hello: 'Russian override', stale: 'old translation' }),
       )
-      await locale.applyEffectiveLocale(served('ru', { hello: 'New Russian override' }))
+      await locale.applyEffectiveLocale(effective('ru', { hello: 'New Russian override' }))
 
       expect(i18n.t('hello')).toBe('New Russian override')
       expect(i18n.exists('stale')).toBe(false)
@@ -271,16 +293,16 @@ describe('applyEffectiveLocale', () => {
 
     it('keeps a bundled language when cached and live server catalogs resolve a different language', async () => {
       const fallback = {
-        ...served('en', { hello: 'English override' }),
+        ...effective('en', { hello: 'English override' }),
         requested_language: 'RU_ru',
       }
-      const { i18n, locale } = real(
-        makeRuntime({
+      const { i18n, locale } = await setupReal({
+        runtime: makeRuntime({
           hydrate: vi.fn(async () => ({ locale: fallback })),
           refreshEffective: vi.fn(async () => ({ locale: fallback })),
         }),
-      )
-      await locale.applyEffectiveLocale(served('ru', { hello: 'Old Russian override' }))
+      })
+      await locale.applyEffectiveLocale(effective('ru', { hello: 'Old Russian override' }))
       await locale.refreshOrganizationLocale(user, 'ru')
       expect(i18n.resolvedLanguage).toBe('ru')
       expect(i18n.t('hello')).toBe('Здравствуйте')
@@ -288,20 +310,20 @@ describe('applyEffectiveLocale', () => {
     })
 
     it('still honors the server fallback if the requested language was never bundled', async () => {
-      const { i18n, locale } = real()
-      await locale.applyEffectiveLocale(served('fr', { hello: 'Bonjour' }))
+      const { i18n, locale } = await setupReal()
+      await locale.applyEffectiveLocale(effective('it', { hello: 'Ciao' }))
       await locale.applyEffectiveLocale({
-        ...served('en', { hello: 'English override' }),
-        requested_language: 'fr',
+        ...effective('en', { hello: 'English override' }),
+        requested_language: 'it',
       })
       expect(i18n.resolvedLanguage).toBe('en')
       expect(i18n.t('hello')).toBe('English override')
     })
 
     it('applies a server catalog resolved to the requested region’s base language', async () => {
-      const { i18n, locale } = real()
+      const { i18n, locale } = await setupReal()
       await locale.applyEffectiveLocale({
-        ...served('ru', { hello: 'Привет' }),
+        ...effective('ru', { hello: 'Привет' }),
         requested_language: 'ru-RU',
       })
       expect(i18n.resolvedLanguage).toBe('ru')
@@ -337,22 +359,33 @@ describe('refreshOrganizationLocale', () => {
     expect(store.get(PENDING)).toBe('ar')
   })
 
-  it('resolves the boot language by pending, preference, stored, then default', async () => {
-    const pending = setup({ initial: { [PENDING]: 'ar', language: 'es' } })
-    await pending.locale.refreshOrganizationLocale(user)
-    expect(pending.runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'ar')
-
-    const preferred = setup({ initial: { language: 'ar' } })
-    await preferred.locale.refreshOrganizationLocale(user)
-    expect(preferred.runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'es')
-
-    const stored = setup({ initial: { language: 'ar' } })
-    await stored.locale.refreshOrganizationLocale({ user_id: 7, organization_id: 9 })
-    expect(stored.runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'ar')
-
-    const fallback = setup()
-    await fallback.locale.refreshOrganizationLocale({ user_id: 7, organization_id: 9 })
-    expect(fallback.runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'en')
+  it.each<
+    [
+      string,
+      Record<string, string>,
+      Parameters<ReturnType<typeof setup>['locale']['refreshOrganizationLocale']>[0],
+      string,
+    ]
+  >([
+    ['pending over everything', { [PENDING]: 'ar', language: 'es' }, user, 'ar'],
+    [
+      'preferred over org default and stored',
+      { language: 'ar' },
+      { ...user, preferred_language: 'en', organization_default_language: 'es' },
+      'en',
+    ],
+    [
+      'org default over stored',
+      { language: 'ar' },
+      { user_id: 7, organization_id: 9, organization_default_language: 'es' },
+      'es',
+    ],
+    ['stored over default', { language: 'ar' }, { user_id: 7, organization_id: 9 }, 'ar'],
+    ['default fallback', {}, { user_id: 7, organization_id: 9 }, 'en'],
+  ])('resolves boot language by precedence: %s', async (_label, initial, account, expected) => {
+    const { locale, runtime } = setup({ initial })
+    await locale.refreshOrganizationLocale(account)
+    expect(runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), expected)
   })
 
   it('honours an explicitly requested language', async () => {
@@ -569,56 +602,7 @@ describe('healthGate', () => {
   })
 })
 
-describe('organization_default_language', () => {
-  it('sits after preferred_language and before the stored language', async () => {
-    const { locale, runtime } = setup({ initial: { language: 'ar' } })
-    await locale.refreshOrganizationLocale({
-      user_id: 7,
-      organization_id: 9,
-      organization_default_language: 'es',
-    })
-    expect(runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'es')
-
-    const preferred = setup()
-    await preferred.locale.refreshOrganizationLocale({
-      user_id: 7,
-      organization_id: 9,
-      preferred_language: 'en',
-      organization_default_language: 'es',
-    })
-    expect(preferred.runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'en')
-  })
-})
-
 describe('request generations and offline tenant isolation', () => {
-  const deferred = <T>() => {
-    let resolve!: (value: T) => void
-    const promise = new Promise<T>((done) => {
-      resolve = done
-    })
-    return { promise, resolve }
-  }
-  const real = async (runtime: ReturnType<typeof makeRuntime>, healthGate = false) => {
-    const i18n = createInstance()
-    await i18n.init({
-      lng: 'en',
-      fallbackLng: 'en',
-      resources: {
-        en: { translation: { hello: 'Hello', _common: { close: 'Close' } } },
-        fr: { translation: { hello: 'Bonjour', _common: { close: 'Fermer' } } },
-      },
-    })
-    const { storage } = makeStorage({ language: 'en' })
-    const locale = createOrganizationLocale({
-      i18n,
-      storage,
-      createRuntime: () => runtime,
-      getApiBaseUrl: () => 'https://um',
-      healthGate,
-    })
-    return { i18n, locale }
-  }
-
   it('drops an older same-identity response after a newer explicit language choice', async () => {
     const old = deferred<{ locale: EffectiveLocale }>()
     const runtime = makeRuntime({
@@ -626,7 +610,7 @@ describe('request generations and offline tenant isolation', () => {
         language === 'en' ? old.promise : Promise.resolve({ locale: effective(language) }),
       ),
     })
-    const { i18n, locale } = await real(runtime)
+    const { i18n, locale } = await setupReal({ runtime, initial: { language: 'en' } })
     const first = locale.refreshOrganizationLocale(user, 'en')
     await vi.waitFor(() =>
       expect(runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'en'),
@@ -638,21 +622,40 @@ describe('request generations and offline tenant isolation', () => {
     expect(i18n.t('hello')).toBe('fr')
   })
 
+  it('keeps the newer explicit choice when an older preference refresh completes last', async () => {
+    const delayed = deferred<{ locale: EffectiveLocale }>()
+    const runtime = makeRuntime({
+      refreshEffective: vi.fn((_id, language) =>
+        language === 'fr' ? delayed.promise : Promise.resolve({ locale: effective(language) }),
+      ),
+    })
+    const { locale, i18n } = setup({ runtime })
+    await locale.refreshOrganizationLocale(user, 'en')
+    const firstChoice = locale.changeOrganizationLanguage('fr')
+    await vi.waitFor(() =>
+      expect(runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'fr'),
+    )
+    await locale.changeOrganizationLanguage('en')
+    delayed.resolve({ locale: effective('fr') })
+    await firstChoice
+    expect(i18n.changeLanguage).toHaveBeenLastCalledWith('en')
+  })
+
   it('restores every touched tenant catalog synchronously before unhealthy identity work', async () => {
     const runtime = makeRuntime({ checkHealth: vi.fn(async () => false) })
-    const { i18n, locale } = await real(runtime, true)
-    await locale.applyEffectiveLocale({
-      ...effective('en'),
-      translations: {
+    const { i18n, locale } = await setupReal({
+      runtime,
+      initial: { language: 'en' },
+      healthGate: true,
+    })
+    await locale.applyEffectiveLocale(
+      effective('en', {
         hello: 'Tenant A',
         _common: { close: 'Tenant A close' },
         privateLabel: 'A only',
-      },
-    })
-    await locale.applyEffectiveLocale({
-      ...effective('fr'),
-      translations: { hello: 'Locataire A' },
-    })
+      }),
+    )
+    await locale.applyEffectiveLocale(effective('fr', { hello: 'Locataire A' }))
     const switched = locale.refreshOrganizationLocale({
       user_id: 8,
       organization_id: 10,
@@ -670,7 +673,11 @@ describe('request generations and offline tenant isolation', () => {
 
   it('selects authoritative preference from bundled resources when health fails', async () => {
     const runtime = makeRuntime({ checkHealth: vi.fn(async () => false) })
-    const { i18n, locale } = await real(runtime, true)
+    const { i18n, locale } = await setupReal({
+      runtime,
+      initial: { language: 'en' },
+      healthGate: true,
+    })
     expect(await locale.refreshOrganizationLocale({ ...user, preferred_language: 'fr' })).toBeNull()
     expect(i18n.language).toBe('fr')
     expect(i18n.t('hello')).toBe('Bonjour')
@@ -678,17 +685,112 @@ describe('request generations and offline tenant isolation', () => {
   })
 
   it('hydrates terminology for the authoritative preference before checking health', async () => {
-    const cached = { ...effective('fr'), translations: { hello: 'Server-cached French' } }
+    const cached = effective('fr', { hello: 'Server-cached French' })
     const runtime = makeRuntime({
       checkHealth: vi.fn(async () => false),
       hydrate: vi.fn(async () => ({ locale: cached })),
     })
-    const { i18n, locale } = await real(runtime, true)
+    const { i18n, locale } = await setupReal({
+      runtime,
+      initial: { language: 'en' },
+      healthGate: true,
+    })
 
     expect(await locale.refreshOrganizationLocale({ ...user, preferred_language: 'fr' })).toBeNull()
     expect(i18n.language).toBe('fr')
     expect(i18n.t('hello')).toBe('Server-cached French')
     expect(runtime.refreshEffective).not.toHaveBeenCalled()
+  })
+})
+
+describe('storage races', () => {
+  const gateWrite = (
+    storage: LocaleAsyncStorage,
+    store: Map<string, string>,
+    matchKey: string,
+    matchValue: string,
+  ) => {
+    const started = deferred()
+    const release = deferred()
+    storage.setItem = async (key, value) => {
+      if (key === matchKey && value === matchValue) {
+        started.resolve()
+        await release.promise
+      }
+      store.set(key, value)
+    }
+    return { started: started.promise, release: release.resolve }
+  }
+
+  it('ignores a bundled-language read completed after another tenant selects its language', async () => {
+    const runtime = makeRuntime({
+      refreshEffective: vi.fn(async (_id, language) => ({
+        locale: effective(language, { hello: `Tenant B ${language}` }),
+      })),
+    })
+    const { i18n, storage, locale } = await setupReal({ runtime })
+    const oldRead = deferred<string | null>()
+    const readStarted = deferred()
+    const original = storage.getItem
+    let first = true
+    storage.getItem = async (key) => {
+      if (key === 'language' && first) {
+        first = false
+        readStarted.resolve()
+        return oldRead.promise
+      }
+      return original(key)
+    }
+    const hydration = locale.hydrateBundledLanguage()
+    await readStarted.promise
+    locale.clearActiveIdentity()
+    await locale.refreshOrganizationLocale({ user_id: 2, organization_id: 20 }, 'fr')
+    oldRead.resolve('en')
+    await hydration
+    expect(i18n.resolvedLanguage).toBe('fr')
+    expect(i18n.t('hello')).toBe('Tenant B fr')
+  })
+
+  it('keeps the newest rendered and persisted language when old writes finish late', async () => {
+    const runtime = makeRuntime({ setPreferredLanguage: vi.fn(async () => false) })
+    const { i18n, store, storage, locale } = await setupReal({ runtime })
+    const gate = gateWrite(storage, store, 'language', 'fr')
+    const first = locale.changeOrganizationLanguage('fr')
+    await gate.started
+    const superseded = locale.changeOrganizationLanguage('ar')
+    const newest = locale.changeOrganizationLanguage('de')
+    gate.release()
+    await Promise.all([first, superseded, newest])
+    expect(i18n.resolvedLanguage).toBe('de')
+    expect(store.get('language')).toBe('de')
+  })
+
+  it('keeps the newest identity-scoped pending preference when old writes finish late', async () => {
+    const runtime = makeRuntime({ setPreferredLanguage: vi.fn(async () => false) })
+    const { i18n, store, storage, locale } = await setupReal({ runtime })
+    await locale.refreshOrganizationLocale({ user_id: 2, organization_id: 20 }, 'en')
+    const pendingKey = 'organization-locale:pending-language:v1:2:20'
+    const gate = gateWrite(storage, store, pendingKey, 'fr')
+    const first = locale.changeOrganizationLanguage('fr')
+    await gate.started
+    const newest = locale.changeOrganizationLanguage('de')
+    gate.release()
+    await Promise.all([first, newest])
+    expect(i18n.resolvedLanguage).toBe('de')
+    expect(store.get('language')).toBe('de')
+    expect(store.get(pendingKey)).toBe('de')
+  })
+
+  it('allows a later preference after a failed storage write', async () => {
+    const { i18n, store, storage, locale } = await setupReal()
+    storage.setItem = async (key, value) => {
+      if (value === 'fr') throw new Error('storage unavailable')
+      store.set(key, value)
+    }
+    await expect(locale.changeOrganizationLanguage('fr')).rejects.toThrow('storage unavailable')
+    await locale.changeOrganizationLanguage('de')
+    expect(i18n.resolvedLanguage).toBe('de')
+    expect(store.get('language')).toBe('de')
   })
 })
 
@@ -705,38 +807,24 @@ describe('logout during asynchronous locale work', () => {
     'preference',
     'pending-remove',
   ])('does not resume stale work after logout at %s', async (phase) => {
-    const i18n = createInstance()
-    await i18n.init({
-      lng: 'en',
-      resources: {
-        en: { translation: { hello: 'Hello' } },
-        fr: { translation: { hello: 'Bonjour' } },
-      },
-    })
-    const { storage } = makeStorage()
     let paused = false
-    let release!: () => void
-    const gate = new Promise<void>((done) => {
-      release = done
-    })
+    const gate = deferred()
     const suspend = async () => {
       paused = true
-      await gate
+      await gate.promise
     }
     let enabled = false
-    const served = (language: string) => ({
-      ...effective(language),
-      translations: { hello: 'Tenant', extra: 'Private' },
-    })
+    const tenantLocale = (language: string) =>
+      effective(language, { hello: 'Tenant', extra: 'Private' })
     const runtime = makeRuntime({
       hydrate: vi.fn(async (_id, language) => {
         if (enabled && ['hydrate', 'change-cache'].includes(phase)) await suspend()
         return enabled &&
           ['hydrate', 'cached-render', 'change-cache', 'change-cached-render'].includes(phase)
-          ? { locale: served(language) }
+          ? { locale: tenantLocale(language) }
           : null
       }),
-      refreshEffective: vi.fn(async (_id, language) => ({ locale: served(language) })),
+      refreshEffective: vi.fn(async (_id, language) => ({ locale: tenantLocale(language) })),
       reconcilePendingLanguage: vi.fn(async () => {
         if (enabled && phase === 'reconcile') await suspend()
         return true
@@ -746,6 +834,7 @@ describe('logout during asynchronous locale work', () => {
         return true
       }),
     })
+    const { i18n, storage, locale } = await setupReal({ runtime })
     const getItem = storage.getItem
     storage.getItem = async (key) => {
       if (enabled && phase === 'initial') await suspend()
@@ -756,12 +845,6 @@ describe('logout during asynchronous locale work', () => {
       if (enabled && phase === 'pending-remove') await suspend()
       return removeItem(key)
     }
-    const locale = createOrganizationLocale({
-      i18n,
-      storage,
-      createRuntime: () => runtime,
-      getApiBaseUrl: () => 'https://um',
-    })
     const isChoice = [
       'change-render',
       'change-cache',
@@ -790,7 +873,7 @@ describe('logout during asynchronous locale work', () => {
       : locale.refreshOrganizationLocale({ ...user, preferred_language: 'en' })
     await vi.waitFor(() => expect(paused).toBe(true))
     locale.clearActiveIdentity()
-    release()
+    gate.resolve()
     const result = await work
     if (!isChoice) expect(result).toBeNull()
     expect(i18n.getResource('en', 'translation', 'hello')).toBe('Hello')
@@ -809,27 +892,4 @@ describe('logout during asynchronous locale work', () => {
     await locale.refreshOrganizationLocale(user, 'en')
     expect(i18n.removeResourceBundle).toHaveBeenCalledTimes(calls)
   })
-})
-
-it('keeps the newer explicit choice when an older preference refresh completes last', async () => {
-  let finish!: (value: { locale: EffectiveLocale }) => void
-  const runtime = makeRuntime({
-    refreshEffective: vi.fn((_id, language) =>
-      language === 'fr'
-        ? new Promise<{ locale: EffectiveLocale }>((resolve) => {
-            finish = resolve
-          })
-        : Promise.resolve({ locale: effective(language) }),
-    ),
-  })
-  const { locale, i18n } = setup({ runtime })
-  await locale.refreshOrganizationLocale(user, 'en')
-  const firstChoice = locale.changeOrganizationLanguage('fr')
-  await vi.waitFor(() =>
-    expect(runtime.refreshEffective).toHaveBeenCalledWith(expect.anything(), 'fr'),
-  )
-  await locale.changeOrganizationLanguage('en')
-  finish({ locale: effective('fr') })
-  await firstChoice
-  expect(i18n.changeLanguage).toHaveBeenLastCalledWith('en')
 })

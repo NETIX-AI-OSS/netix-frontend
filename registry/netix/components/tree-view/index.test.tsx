@@ -10,13 +10,11 @@ const items: TreeViewItem[] = [
 ]
 
 describe('TreeView', () => {
-  it('renders the empty slot', () => {
-    render(<TreeView items={[]} className="pad" emptyText="Nothing" />)
+  it('renders custom or default empty copy', () => {
+    const { rerender } = render(<TreeView items={[]} emptyText="Nothing" />)
     expect(screen.getByText('Nothing')).toBeInTheDocument()
-  })
 
-  it('defaults the empty copy', () => {
-    render(<TreeView items={[]} />)
+    rerender(<TreeView items={[]} />)
     expect(screen.getByText('No data')).toBeInTheDocument()
   })
 
@@ -33,14 +31,14 @@ describe('TreeView', () => {
     expect(onItemToggle).toHaveBeenLastCalledWith(items[0], true)
   })
 
-  it('starts collapsed when defaultExpandAll is off and prunes stale ids', async () => {
+  it('starts collapsed when defaultExpandAll is off and prunes stale expanded ids', async () => {
     const { rerender } = render(<TreeView items={items} defaultExpandAll={false} />)
     expect(screen.queryByText('Child')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Expand Root' }))
     expect(screen.getByText('Child')).toBeInTheDocument()
 
-    // A reload that still carries the node keeps it expanded; one that drops it prunes the id.
+    // Reloading with the same node keeps it expanded; dropping it prunes its id even if it returns.
     rerender(<TreeView items={[...items]} defaultExpandAll={false} />)
     expect(screen.getByText('Child')).toBeInTheDocument()
 
@@ -50,7 +48,8 @@ describe('TreeView', () => {
         defaultExpandAll={false}
       />,
     )
-    expect(screen.getByRole('button', { name: 'Expand Other' })).toBeInTheDocument()
+    rerender(<TreeView items={items} defaultExpandAll={false} />)
+    expect(screen.queryByText('Child')).not.toBeInTheDocument()
   })
 
   it('selects an item and marks it', async () => {
@@ -61,31 +60,35 @@ describe('TreeView', () => {
     expect(screen.getAllByRole('treeitem')[2]).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('shows the loading copy for a node being fetched', () => {
-    render(
-      <TreeView
-        items={[{ id: '1', label: 'Root', hasChildren: true }]}
-        loadingItemIds={['1']}
-        labels={{ loadingChildren: 'Fetching…' }}
-      />,
-    )
-    expect(screen.getByText('Fetching…')).toBeInTheDocument()
-  })
-
-  it('shows the no-children copy once loaded', () => {
-    render(
-      <TreeView
-        items={[{ id: '1', label: 'Root', hasChildren: true, childrenLoaded: true }]}
-        labels={{ noChildNodes: 'Empty branch' }}
-      />,
-    )
-    expect(screen.getByText('Empty branch')).toBeInTheDocument()
-  })
-
-  it('stays silent while children have not been loaded yet', () => {
-    render(
-      <TreeView items={[{ id: '1', label: 'Root', hasChildren: true, childrenLoaded: false }]} />,
-    )
-    expect(screen.queryByText('No child nodes')).not.toBeInTheDocument()
+  it.each([
+    [
+      'loading',
+      {
+        items: [{ id: '1', label: 'Root', hasChildren: true }],
+        loadingItemIds: ['1'],
+        labels: { loadingChildren: 'Fetching…' },
+      },
+      'Fetching…',
+      true,
+    ],
+    [
+      'loaded empty',
+      {
+        items: [{ id: '1', label: 'Root', hasChildren: true, childrenLoaded: true }],
+        labels: { noChildNodes: 'Empty branch' },
+      },
+      'Empty branch',
+      true,
+    ],
+    [
+      'unloaded',
+      { items: [{ id: '1', label: 'Root', hasChildren: true, childrenLoaded: false }] },
+      'No child nodes',
+      false,
+    ],
+  ])('renders lazy-load state for %s nodes', (_label, props, copy, visible) => {
+    render(<TreeView {...props} />)
+    if (visible) expect(screen.getByText(copy)).toBeInTheDocument()
+    else expect(screen.queryByText(copy)).not.toBeInTheDocument()
   })
 })

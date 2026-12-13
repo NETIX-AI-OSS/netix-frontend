@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from './errors'
@@ -7,7 +8,6 @@ import {
   createSentryBeforeSend,
   extractHttpStatus,
   extractStatusFromMessage,
-  HANDLED_HTTP_STATUSES,
   isHandledHttpStatus,
   sentryBeforeSendDropHandledHttpErrors,
   type SentryEvent,
@@ -85,22 +85,10 @@ describe('extractHttpStatus', () => {
 
 describe('isHandledHttpStatus', () => {
   it('defaults to 400/403/404 plus every 5xx', () => {
-    expect(HANDLED_HTTP_STATUSES.has(403)).toBe(true)
-    expect([400, 403, 404, 500, 599].map((s) => isHandledHttpStatus(s))).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-    ])
-    expect([401, 405, 429, 600].map((s) => isHandledHttpStatus(s))).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ])
-    expect(isHandledHttpStatus(null)).toBe(false)
-    expect(isHandledHttpStatus(undefined)).toBe(false)
+    for (const status of [400, 403, 404, 500, 599]) expect(isHandledHttpStatus(status)).toBe(true)
+    for (const status of [401, 405, 429, 600, null, undefined]) {
+      expect(isHandledHttpStatus(status)).toBe(false)
+    }
   })
 
   it('takes a configured status set', () => {

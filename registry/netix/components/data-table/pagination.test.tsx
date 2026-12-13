@@ -4,17 +4,18 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { getPageItems, PaginationControls } from './pagination'
 
-const props = {
+const makeProps = (overrides: Partial<Parameters<typeof PaginationControls>[0]> = {}) => ({
   currentPage: 2,
   pageSize: 10,
   total: 95,
   onPageChange: vi.fn(),
   onPageSizeChange: vi.fn(),
-}
+  ...overrides,
+})
 
 describe('PaginationControls', () => {
   it('shows a readable range, active page and page-size control', () => {
-    render(<PaginationControls {...props} />)
+    render(<PaginationControls {...makeProps()} />)
     expect(screen.getByText('Showing 11-20 of 95')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Go to page 2' })).toHaveAttribute(
       'aria-current',
@@ -25,7 +26,7 @@ describe('PaginationControls', () => {
 
   it('calls page handlers for first, previous, number, next and last', async () => {
     const onPageChange = vi.fn()
-    render(<PaginationControls {...props} onPageChange={onPageChange} />)
+    render(<PaginationControls {...makeProps({ onPageChange })} />)
     await userEvent.click(screen.getByRole('button', { name: 'Go to first page' }))
     await userEvent.click(screen.getByRole('button', { name: 'Go to previous page' }))
     await userEvent.click(screen.getByRole('button', { name: 'Go to page 3' }))
@@ -39,14 +40,14 @@ describe('PaginationControls', () => {
   })
 
   it('disables navigation at the boundaries', () => {
-    const { rerender } = render(<PaginationControls {...props} currentPage={1} />)
+    const { rerender } = render(<PaginationControls {...makeProps({ currentPage: 1 })} />)
     expect(screen.getByRole('button', { name: 'Go to first page' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Go to previous page' })).toBeDisabled()
 
-    rerender(<PaginationControls {...props} currentPage={10} />)
+    rerender(<PaginationControls {...makeProps({ currentPage: 10 })} />)
     expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Go to last page' })).toBeDisabled()
-    rerender(<PaginationControls {...props} currentPage={1} total={0} />)
+    rerender(<PaginationControls {...makeProps({ currentPage: 1, total: 0 })} />)
     expect(screen.getByText('No results')).toBeInTheDocument()
   })
 
@@ -54,10 +55,11 @@ describe('PaginationControls', () => {
     const onPageSizeChange = vi.fn()
     render(
       <PaginationControls
-        {...props}
-        pageSizeOptions={[5, 25]}
-        onPageSizeChange={onPageSizeChange}
-        labels={{ rowsPerPage: 'Items per page', showingResults: '{start}-{end}/{total}' }}
+        {...makeProps({
+          pageSizeOptions: [5, 25],
+          onPageSizeChange,
+          labels: { rowsPerPage: 'Items per page', showingResults: '{start}-{end}/{total}' },
+        })}
       />,
     )
     expect(screen.getByText('11-20/95')).toBeInTheDocument()
@@ -70,14 +72,15 @@ describe('PaginationControls', () => {
     const format = new Intl.NumberFormat('ar-AE-u-nu-arab').format
     render(
       <PaginationControls
-        {...props}
-        total={1250}
-        locale="ar-AE-u-nu-arab"
-        labels={{
-          navigation: 'التنقل بين الصفحات',
-          page: (page) => `الصفحة ${format(page)}`,
-          showingResults: '{start}–{end} من {total}',
-        }}
+        {...makeProps({
+          total: 1250,
+          locale: 'ar-AE-u-nu-arab',
+          labels: {
+            navigation: 'التنقل بين الصفحات',
+            page: (page) => `الصفحة ${format(page)}`,
+            showingResults: '{start}–{end} من {total}',
+          },
+        })}
       />,
     )
     expect(screen.getByRole('navigation', { name: 'التنقل بين الصفحات' })).toBeVisible()
@@ -86,20 +89,31 @@ describe('PaginationControls', () => {
   })
 
   it('hides the page-size picker when a single option is offered', () => {
-    const { rerender } = render(<PaginationControls {...props} pageSizeOptions={[10]} />)
+    const { rerender } = render(<PaginationControls {...makeProps({ pageSizeOptions: [10] })} />)
     expect(screen.getByText('Rows per page').parentElement).not.toBeVisible()
 
-    rerender(<PaginationControls {...props} pageSizeOptions={[10, 25]} />)
+    rerender(<PaginationControls {...makeProps({ pageSizeOptions: [10, 25] })} />)
     expect(screen.getByText('Rows per page').parentElement).toBeVisible()
   })
 
-  it('can hide the total summary', () => {
-    render(<PaginationControls {...props} showTotal={false} />)
+  it('can hide the total summary and supports pageCount without total', () => {
+    const { rerender } = render(<PaginationControls {...makeProps({ showTotal: false })} />)
     expect(screen.queryByText('Showing 11-20 of 95')).not.toBeInTheDocument()
+
+    rerender(
+      <PaginationControls
+        currentPage={2}
+        pageSize={10}
+        pageCount={5}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Page 2 of 5')).toBeInTheDocument()
   })
 
   it('renders leading content beside the result summary', () => {
-    render(<PaginationControls {...props} leadingContent={<button>Clear</button>} />)
+    render(<PaginationControls {...makeProps({ leadingContent: <button>Clear</button> })} />)
     expect(screen.getByText('Showing 11-20 of 95').parentElement).toContainElement(
       screen.getByRole('button', { name: 'Clear' }),
     )
@@ -124,11 +138,13 @@ describe('PaginationControls', () => {
 })
 
 describe('getPageItems', () => {
-  it('keeps the first, last and current neighborhood visible for long lists', () => {
-    expect(getPageItems(8, 20)).toEqual([1, 'start-ellipsis', 7, 8, 9, 'end-ellipsis', 20])
-  })
-
-  it('shows every page when the list is short', () => {
-    expect(getPageItems(2, 5)).toEqual([1, 2, 3, 4, 5])
+  it.each<[number, number, ReturnType<typeof getPageItems>]>([
+    [1, 0, []],
+    [2, 5, [1, 2, 3, 4, 5]],
+    [2, 20, [1, 2, 3, 'end-ellipsis', 20]],
+    [8, 20, [1, 'start-ellipsis', 7, 8, 9, 'end-ellipsis', 20]],
+    [19, 20, [1, 'start-ellipsis', 18, 19, 20]],
+  ])('builds items for page %i of %i', (page, count, expected) => {
+    expect(getPageItems(page, count)).toEqual(expected)
   })
 })

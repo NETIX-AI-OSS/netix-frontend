@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, symlinkSync } from 'node:fs'
+import { realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { tempDir } from '../../tests/helpers/cli'
 import { isEntryPoint, main } from './index'
 
 const initMock = vi.hoisted(() => vi.fn(async () => 0))
@@ -101,6 +102,8 @@ it('routes schema pull, prints warnings, and fails when a pull fails', async () 
   expect(pullMock).toHaveBeenLastCalledWith(expect.objectContaining({ generate: false }))
 })
 
+const binDir = tempDir('netix-bin-')
+
 describe('isEntryPoint', () => {
   const self = realpathSync(resolve('src/cli/index.ts'))
 
@@ -109,7 +112,7 @@ describe('isEntryPoint', () => {
   })
 
   test('matches through a symlink, which is how npm installs the bin', () => {
-    const link = join(mkdtempSync(join(tmpdir(), 'netix-bin-')), 'netix')
+    const link = join(binDir.path, 'netix')
     symlinkSync(self, link)
     expect(isEntryPoint(link, pathToFileURL(self).href)).toBe(true)
   })
@@ -125,7 +128,7 @@ describe('isEntryPoint', () => {
 // printing nothing, so every installed copy of v2.0.0 and v2.0.1 was inert.
 test('the built bin prints usage when run through a .bin symlink', () => {
   const bin = realpathSync(resolve('dist/cli/index.js'))
-  const link = join(mkdtempSync(join(tmpdir(), 'netix-dist-')), 'netix')
+  const link = join(binDir.path, 'netix-dist')
   symlinkSync(bin, link)
   expect(execFileSync(process.execPath, [link], { encoding: 'utf8' })).toContain('netix init')
 })

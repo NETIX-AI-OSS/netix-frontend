@@ -14,6 +14,14 @@ const fillAndSubmit = async (username: string, password: string) => {
   await flush()
 }
 
+const stubPasswordCredentials = (store: ReturnType<typeof vi.fn>) => {
+  class FakePasswordCredential {
+    constructor(readonly data: { id: string; password: string }) {}
+  }
+  vi.stubGlobal('PasswordCredential', FakePasswordCredential)
+  vi.stubGlobal('navigator', { credentials: { store } })
+}
+
 afterEach(() => {
   // Unstub first: one test replaces `document` itself.
   vi.unstubAllGlobals()
@@ -62,6 +70,7 @@ it('falls back to a full page reload when no onSuccess is given', async () => {
   await fillAndSubmit('dev@netix', 'hunter2')
 
   expect(login).toHaveBeenCalledTimes(1)
+  expect(form()).toBeNull()
   consoleError.mockRestore()
 })
 
@@ -96,12 +105,8 @@ it('treats a thrown login as a failure', async () => {
 })
 
 it('offers the credential to a browser that implements PasswordCredential', async () => {
-  class FakePasswordCredential {
-    constructor(readonly data: { id: string; password: string }) {}
-  }
   const store = vi.fn().mockResolvedValue(undefined)
-  vi.stubGlobal('PasswordCredential', FakePasswordCredential)
-  vi.stubGlobal('navigator', { credentials: { store } })
+  stubPasswordCredentials(store)
   const onSuccess = vi.fn()
 
   createDevLoginPrompt({ login: vi.fn().mockResolvedValue(true), onSuccess }).open()
@@ -114,10 +119,7 @@ it('offers the credential to a browser that implements PasswordCredential', asyn
 })
 
 it('signs in anyway when the save is declined or the credentials container is missing', async () => {
-  class FakePasswordCredential {}
-  const store = vi.fn().mockRejectedValue(new Error('declined'))
-  vi.stubGlobal('PasswordCredential', FakePasswordCredential)
-  vi.stubGlobal('navigator', { credentials: { store } })
+  stubPasswordCredentials(vi.fn().mockRejectedValue(new Error('declined')))
   const onSuccess = vi.fn()
   const devLogin = createDevLoginPrompt({ login: vi.fn().mockResolvedValue(true), onSuccess })
 
@@ -131,9 +133,10 @@ it('signs in anyway when the save is declined or the credentials container is mi
   expect(onSuccess).toHaveBeenCalledTimes(2)
 })
 
-it('ignores open while a form is already mounted, and reopens after close', async () => {
+it('handles close before open, ignores duplicate open, and reopens after close', () => {
   const devLogin = createDevLoginPrompt({ login: vi.fn() })
 
+  expect(() => devLogin.close()).not.toThrow()
   devLogin.open()
   devLogin.open()
   expect(document.querySelectorAll('form')).toHaveLength(1)
@@ -155,8 +158,4 @@ it('is inert without a document to mount into', () => {
 
   vi.stubGlobal('document', undefined)
   expect(() => devLogin.open()).not.toThrow()
-})
-
-it('close before open is a harmless no-op', () => {
-  expect(() => createDevLoginPrompt({ login: vi.fn() }).close()).not.toThrow()
 })

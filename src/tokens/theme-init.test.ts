@@ -16,6 +16,10 @@ beforeEach(() => {
   root.className = ''
   root.style.colorScheme = ''
   root.removeAttribute('data-style')
+  delete root.dataset.themeKey
+  delete root.dataset.defaultTheme
+  delete root.dataset.styleKey
+  delete root.dataset.defaultStyle
   localStorage.clear()
   mockMatchMedia(false)
 })
@@ -25,101 +29,59 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('applies the stored theme', async () => {
-  localStorage.setItem('netix-theme', 'dark')
+it.each([
+  ['stored dark', { 'netix-theme': 'dark' }, {}, false, 'dark'],
+  ['explicit light over dark OS', { 'netix-theme': 'light' }, {}, true, 'light'],
+  ['dark OS when nothing stored', {}, {}, true, 'dark'],
+  ['light OS for stored system', { 'netix-theme': 'system' }, {}, false, 'light'],
+  [
+    'custom data-theme-key',
+    { 'app-theme': 'dark', 'netix-theme': 'light' },
+    { themeKey: 'app-theme' },
+    false,
+    'dark',
+  ],
+  ['data-default-theme fallback', {}, { defaultTheme: 'dark' }, false, 'dark'],
+] as const)('resolves theme for %s', async (_label, storage, dataset, prefersDark, expected) => {
+  for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
+  Object.assign(root.dataset, dataset)
+  mockMatchMedia(prefersDark)
   await run()
-  expect(root.classList.contains('dark')).toBe(true)
-  expect(root.style.colorScheme).toBe('dark')
+  expect(root.classList.contains(expected)).toBe(true)
+  expect(root.style.colorScheme).toBe(expected)
 })
 
-it('applies light for an explicit light choice even when the OS is dark', async () => {
-  localStorage.setItem('netix-theme', 'light')
-  mockMatchMedia(true)
+it.each([
+  ['default nova', {}, {}, 'nova'],
+  ['stored style', { 'netix-style': 'rhea' }, {}, 'rhea'],
+  [
+    'custom data-style-key',
+    { 'app-style': 'rhea', 'netix-style': 'nova' },
+    { styleKey: 'app-style' },
+    'rhea',
+  ],
+  ['data-default-style fallback', {}, { defaultStyle: 'rhea' }, 'rhea'],
+] as const)('resolves style for %s', async (_label, storage, dataset, expected) => {
+  for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
+  Object.assign(root.dataset, dataset)
   await run()
-  expect(root.classList.contains('light')).toBe(true)
-  expect(root.style.colorScheme).toBe('light')
+  expect(root.getAttribute('data-style')).toBe(expected)
 })
 
-it('follows the OS when nothing is stored', async () => {
-  mockMatchMedia(true)
-  await run()
-  expect(root.classList.contains('dark')).toBe(true)
-})
-
-it('falls back to light when the OS prefers light', async () => {
-  localStorage.setItem('netix-theme', 'system')
-  await run()
-  expect(root.classList.contains('light')).toBe(true)
-})
-
-it('leaves the document untouched when storage throws', async () => {
+it('stays resilient when storage or matchMedia throws', async () => {
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new Error('blocked')
   })
   await run()
   expect(root.className).toBe('')
   expect(root.getAttribute('data-style')).toBeNull()
-})
 
-describe('style axis', () => {
-  afterEach(() => {
-    delete root.dataset.styleKey
-    delete root.dataset.defaultStyle
-  })
-
-  it('applies the default style when nothing is stored', async () => {
-    await run()
-    expect(root.getAttribute('data-style')).toBe('nova')
-  })
-
-  it('applies the stored style', async () => {
-    localStorage.setItem('netix-style', 'rhea')
-    await run()
-    expect(root.getAttribute('data-style')).toBe('rhea')
-  })
-
-  it('reads the storage key from data-style-key', async () => {
-    root.dataset.styleKey = 'app-style'
-    localStorage.setItem('app-style', 'rhea')
-    localStorage.setItem('netix-style', 'nova')
-    await run()
-    expect(root.getAttribute('data-style')).toBe('rhea')
-  })
-
-  it('falls back to data-default-style when nothing is stored', async () => {
-    root.dataset.defaultStyle = 'rhea'
-    await run()
-    expect(root.getAttribute('data-style')).toBe('rhea')
-  })
-
-  it('applies the style even when the theme half throws', async () => {
-    vi.stubGlobal('matchMedia', undefined)
-    localStorage.setItem('netix-style', 'rhea')
-    await run()
-    expect(root.className).toBe('')
-    expect(root.getAttribute('data-style')).toBe('rhea')
-  })
-})
-
-describe('dataset overrides', () => {
-  afterEach(() => {
-    delete root.dataset.themeKey
-    delete root.dataset.defaultTheme
-  })
-
-  it('reads the storage key from data-theme-key', async () => {
-    root.dataset.themeKey = 'app-theme'
-    localStorage.setItem('app-theme', 'dark')
-    localStorage.setItem('netix-theme', 'light')
-    await run()
-    expect(root.classList.contains('dark')).toBe(true)
-  })
-
-  it('falls back to data-default-theme when nothing is stored', async () => {
-    root.dataset.defaultTheme = 'dark'
-    await run()
-    expect(root.classList.contains('dark')).toBe(true)
-  })
+  vi.restoreAllMocks()
+  vi.stubGlobal('matchMedia', undefined)
+  localStorage.setItem('netix-style', 'rhea')
+  await run()
+  expect(root.className).toBe('')
+  expect(root.getAttribute('data-style')).toBe('rhea')
 })
 
 it('exports the script source as an inline snippet', async () => {

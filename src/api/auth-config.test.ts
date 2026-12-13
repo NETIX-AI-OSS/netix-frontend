@@ -1,3 +1,4 @@
+// @vitest-environment node
 import {
   buildAuthConfig,
   COOKIE_REFRESH_TTL,
@@ -34,29 +35,8 @@ it('derives the whole deployed config from the base domain', () => {
   expect(config.ON_LOGOUT).toBeUndefined()
 })
 
-it('scopes a plain host-only cookie to the page host in dev, riding the proxy', () => {
-  const config = buildAuthConfig({
-    baseDomain: 'netixai.dev',
-    authBaseUrl: '/user-api',
-    dev: true,
-    hostname: 'localhost',
-  })
-  expect(config).toMatchObject({
-    // No Domain attribute (host-only) and no Secure: stored on localhost, 127.0.0.1 and a
-    // plain-http VM address alike. envoy-ts-auth >= 2.0.2 writes SameSite=Lax for it.
-    COOKIE_DOMAIN: '',
-    COOKIE_SECURE: false,
-    AUTH_BASE_URL: '/user-api',
-    BASE_DOMAIN: 'localhost',
-    CURRENT_APP_DOMAIN: 'localhost',
-    // Derived but unused in dev: the hooks replace both navigations.
-    LOGIN_PAGE_URL: 'https://netixai.dev/',
-    LAUNCHPAD_PAGE_URL: 'https://netixai.dev/',
-  })
-})
-
-it.each(['127.0.0.1', '10.0.0.1', 'dev-box.local'])(
-  'names the page host %s in dev, so a remote dev server validates and stores its session',
+it.each(['localhost', '127.0.0.1', '10.0.0.1', 'dev-box.local'])(
+  'scopes a plain host-only cookie to page host %s in dev, riding the proxy',
   (hostname) => {
     const config = buildAuthConfig({
       baseDomain: 'netixai.dev',
@@ -65,10 +45,16 @@ it.each(['127.0.0.1', '10.0.0.1', 'dev-box.local'])(
       hostname,
     })
     expect(config).toMatchObject({
+      // No Domain attribute (host-only) and no Secure: stored on localhost, 127.0.0.1 and a
+      // plain-http VM address alike. envoy-ts-auth >= 2.0.2 writes SameSite=Lax for it.
       COOKIE_DOMAIN: '',
       COOKIE_SECURE: false,
+      AUTH_BASE_URL: '/user-api',
       BASE_DOMAIN: hostname,
       CURRENT_APP_DOMAIN: hostname,
+      // Derived but unused in dev: the hooks replace both navigations.
+      LOGIN_PAGE_URL: 'https://netixai.dev/',
+      LAUNCHPAD_PAGE_URL: 'https://netixai.dev/',
     })
   },
 )
@@ -90,43 +76,28 @@ it('passes the dev sign-in prompt hooks through to envoy-ts-auth', () => {
   expect(config.CURRENT_APP_DOMAIN).toBe('localhost')
 })
 
-it('leaves BASE_DOMAIN alone for a one-level host under narrowBaseDomain', () => {
-  const config = buildAuthConfig({
-    baseDomain: 'netixai.dev',
-    authBaseUrl: 'https://user.api.netixai.dev',
-    hostname: 'viz.netixai.dev',
-    narrowBaseDomain: true,
-  })
-  // The parent is the base domain itself, so there is nothing to narrow to.
-  expect(config.BASE_DOMAIN).toBe('netixai.dev')
-  expect(config.COOKIE_DOMAIN).toBe('netixai.dev')
-})
-
-it('narrows BASE_DOMAIN to the app parent for a two-level host', () => {
-  const config = buildAuthConfig({
-    baseDomain: 'netixai.dev',
-    authBaseUrl: 'https://user.api.netixai.dev',
-    hostname: 'fire.nano.netixai.dev',
-    narrowBaseDomain: true,
-  })
-  // envoy-ts-auth rejects a CURRENT_APP_DOMAIN more than one level under BASE_DOMAIN.
-  expect(config.BASE_DOMAIN).toBe('nano.netixai.dev')
-  expect(config.CURRENT_APP_DOMAIN).toBe('fire.nano.netixai.dev')
-  // The session is still shared fleet-wide: only the redirect root moves.
-  expect(config.COOKIE_DOMAIN).toBe('netixai.dev')
-  expect(config.LOGIN_PAGE_URL).toBe('https://netixai.dev/')
-  expect(config.LAUNCHPAD_PAGE_URL).toBe('https://netixai.dev/')
-})
-
-it('ignores a hostname that does not sit under the base domain', () => {
-  const config = buildAuthConfig({
-    baseDomain: 'netixai.dev',
-    authBaseUrl: 'https://user.api.netixai.dev',
-    hostname: 'app.example.com',
-    narrowBaseDomain: true,
-  })
-  expect(config.BASE_DOMAIN).toBe('netixai.dev')
-})
+it.each([
+  ['viz.netixai.dev', 'netixai.dev'],
+  ['fire.nano.netixai.dev', 'nano.netixai.dev'],
+  ['app.example.com', 'netixai.dev'],
+])(
+  'narrows BASE_DOMAIN for %s to %s while keeping fleet-wide cookies and redirects',
+  (hostname, expectedBaseDomain) => {
+    const config = buildAuthConfig({
+      baseDomain: 'netixai.dev',
+      authBaseUrl: 'https://user.api.netixai.dev',
+      hostname,
+      narrowBaseDomain: true,
+    })
+    expect(config).toMatchObject({
+      BASE_DOMAIN: expectedBaseDomain,
+      CURRENT_APP_DOMAIN: hostname,
+      COOKIE_DOMAIN: 'netixai.dev',
+      LOGIN_PAGE_URL: 'https://netixai.dev/',
+      LAUNCHPAD_PAGE_URL: 'https://netixai.dev/',
+    })
+  },
+)
 
 it('narrows nothing in dev, where both domains are the page host', () => {
   const config = buildAuthConfig({

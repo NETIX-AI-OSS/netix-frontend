@@ -1,48 +1,17 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { paginatedSpec, tempDir } from '../../tests/helpers/cli'
 import { readSchemaColumns, specPathFor } from './openapi'
 
-let root: string
+const dir = tempDir('netix-openapi-')
 
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'netix-openapi-'))
-  mkdirSync(join(root, 'schema'), { recursive: true })
-})
-
-afterEach(() => rmSync(root, { recursive: true, force: true }))
-
-/** A DRF-shaped paginated list, the only response shape NETIX backends serve. */
-const spec = (properties: string) => `openapi: 3.1.0
-paths:
-  /api/thing/:
-    get:
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedThingList'
-components:
-  schemas:
-    PaginatedThingList:
-      type: object
-      properties:
-        count: { type: integer }
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/Thing'
-    Thing:
-      type: object
-      properties:
-${properties}
-`
+const spec = (properties: string) => paginatedSpec('/api/thing/', properties)
 
 const write = (body: string) => {
-  const path = specPathFor(root, 'thing-service')
+  mkdirSync(join(dir.path, 'schema'), { recursive: true })
+  const path = specPathFor(dir.path, 'thing-service')
   writeFileSync(path, body)
   return path
 }
@@ -82,10 +51,10 @@ it('leads with the fields that identify a record, then keeps spec order', () => 
 it('drops fields with no sensible cell, objects, arrays and untyped blobs', () => {
   const path = write(
     spec(`        name: { type: string }
-        asset_details: { type: object }
+        payload: { type: object }
         tags: { type: array, items: { type: string } }
-        request_metadata: {}
-        nested: { $ref: '#/components/schemas/Thing' }`),
+        extra: {}
+        nested: { $ref: '#/components/schemas/Item' }`),
   )
   expect(readSchemaColumns(path, '/api/thing/')).toEqual([{ field: 'name', kind: 'text' }])
 })
@@ -120,14 +89,28 @@ it('caps the column count so a 48-field record does not render 48 columns', () =
 })
 
 it('answers empty, never throws, when the spec cannot say', () => {
-  // Each of these is a fallback case for the generator, not a scaffold failure.
-  expect(readSchemaColumns(join(root, 'schema/missing.yaml'), '/api/thing/')).toEqual([])
+  expect(readSchemaColumns(join(dir.path, 'schema/missing.yaml'), '/api/thing/')).toEqual([])
   expect(readSchemaColumns(write('\t:\n  - [unbalanced'), '/api/thing/')).toEqual([])
   expect(readSchemaColumns(write('just a string'), '/api/thing/')).toEqual([])
   expect(readSchemaColumns(write(spec('        name: { type: string }')), '/api/other/')).toEqual(
     [],
   )
-  // A detail route: a 200 with no `results` collection is not a table.
+  // Malformed $ref and detail route with no `results` collection.
+  expect(
+    readSchemaColumns(
+      write(`openapi: 3.1.0
+paths:
+  /api/thing/:
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/' }
+`),
+      '/api/thing/',
+    ),
+  ).toEqual([])
   expect(
     readSchemaColumns(
       write(`openapi: 3.1.0

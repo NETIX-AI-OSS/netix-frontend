@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { cn } from './cn'
@@ -16,26 +17,17 @@ describe('getFileMetadata', () => {
     get: (key: string) => entries[key] ?? null,
   })
 
-  it('reads type and size from the HEAD response', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        headers: headers({ 'Content-Type': 'application/pdf', 'Content-Length': '2048' }),
-      }),
-    )
+  it('reads type and size from a credential-free HEAD probe', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: headers({ 'Content-Type': 'application/pdf', 'Content-Length': '2048' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
     await expect(getFileMetadata('/f.pdf')).resolves.toEqual({
       type: 'application/pdf',
       size: 2048,
     })
-  })
-
-  it('probes without cookies, so a native cookie jar cannot ride along', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, headers: headers({}) })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await getFileMetadata('/f.pdf')
-
     expect(fetchMock).toHaveBeenCalledWith('/f.pdf', { method: 'HEAD', credentials: 'omit' })
   })
 
