@@ -43,6 +43,12 @@ declare function createDevTokenManager(config: DevTokenConfig): DevTokenManager;
 declare const TOKEN_ENDPOINT = "/auth/token/";
 declare const REFRESH_ENDPOINT = "/auth/token/refresh/";
 declare const VERIFY_ENDPOINT = "/auth/token/verify/";
+/**
+ * envoy-ts-auth POSTs here on logout (and before replacing a session on login), so
+ * user-management revokes the access token and blacklists the refresh token. Without it logout
+ * only clears this browser's copies and a copied token keeps working until it expires.
+ */
+declare const LOGOUT_ENDPOINT = "/auth/logout/";
 declare const COOKIE_TOKEN_TTL = "43200";
 declare const COOKIE_REFRESH_TTL = "172800";
 /**
@@ -99,6 +105,7 @@ type AuthConfig = {
     TOKEN_ENDPOINT: string;
     REFRESH_ENDPOINT: string;
     VERIFY_ENDPOINT: string;
+    LOGOUT_ENDPOINT: string;
     ON_LOGIN?: () => void;
     ON_LOGOUT?: () => void;
 };
@@ -326,5 +333,5 @@ declare function isRetryableSwrError(error: unknown): boolean;
  */
 declare function createSwrOnErrorRetry(options?: SwrRetryOptions): SwrOnErrorRetry;
 
-export { ApiError, COOKIE_REFRESH_TTL, COOKIE_SECURE, COOKIE_TOKEN_TTL, HANDLED_HTTP_STATUSES, MAX_QUERY_RETRIES, MAX_RETRIES, MAX_RETRY_AFTER_MS, REFRESH_ENDPOINT, SWR_MAX_RETRIES, TOKEN_ENDPOINT, VERIFY_ENDPOINT, asStatusCode, attachRetryInterceptor, buildAuthConfig, coerceNonErrorEvent, computeBackoffDelayMs, computeSwrBackoffDelayMs, createDevLoginPrompt, createDevTokenManager, createErrorInterceptor, createHttpClient, createMutator, createParamsSerializer, createQueryRetryPolicy, createSentryBeforeSend, createSwrOnErrorRetry, extractHttpStatus, extractStatusFromMessage, getErrorRetryAfterMs, getErrorStatusCode, isApiError, isCanceledOrNetworkError, isCanceledRequest, isHandledHttpStatus, isIdempotentMethod, isRecord, isRetryableAxiosError, isRetryableStatus, isRetryableSwrError, isTransientNetworkError, parseEnvelope, parseRetryAfterMs, queryRetryDelay, readRetryAfterMs, scheduleWithTimeout, sentryBeforeSendDropHandledHttpErrors, serializeParamsComma, serializeParamsRepeat, shouldCaptureHttpStatus, shouldRetryQuery };
+export { ApiError, COOKIE_REFRESH_TTL, COOKIE_SECURE, COOKIE_TOKEN_TTL, HANDLED_HTTP_STATUSES, LOGOUT_ENDPOINT, MAX_QUERY_RETRIES, MAX_RETRIES, MAX_RETRY_AFTER_MS, REFRESH_ENDPOINT, SWR_MAX_RETRIES, TOKEN_ENDPOINT, VERIFY_ENDPOINT, asStatusCode, attachRetryInterceptor, buildAuthConfig, coerceNonErrorEvent, computeBackoffDelayMs, computeSwrBackoffDelayMs, createDevLoginPrompt, createDevTokenManager, createErrorInterceptor, createHttpClient, createMutator, createParamsSerializer, createQueryRetryPolicy, createSentryBeforeSend, createSwrOnErrorRetry, extractHttpStatus, extractStatusFromMessage, getErrorRetryAfterMs, getErrorStatusCode, isApiError, isCanceledOrNetworkError, isCanceledRequest, isHandledHttpStatus, isIdempotentMethod, isRecord, isRetryableAxiosError, isRetryableStatus, isRetryableSwrError, isTransientNetworkError, parseEnvelope, parseRetryAfterMs, queryRetryDelay, readRetryAfterMs, scheduleWithTimeout, sentryBeforeSendDropHandledHttpErrors, serializeParamsComma, serializeParamsRepeat, shouldCaptureHttpStatus, shouldRetryQuery };
 export type { ApiErrorOptions, AuthConfig, BuildAuthConfigOptions, DevLoginPrompt, DevLoginPromptOptions, DevTokenConfig, DevTokenManager, ErrorCaptureMeta, ErrorInterceptorConfig, HttpClientConfig, MaybePromise, ParamsSerializerStrategy, RetryOptions, ScheduleRetry, SentryBeforeSendOptions, SentryEvent, SentryEventHint, SwrOnErrorRetry, SwrRetryOptions, SwrRevalidatorOptions };

@@ -65,6 +65,7 @@ function createDevTokenManager(config) {
 var TOKEN_ENDPOINT = "/auth/token/";
 var REFRESH_ENDPOINT = "/auth/token/refresh/";
 var VERIFY_ENDPOINT = "/auth/token/verify/";
+var LOGOUT_ENDPOINT = "/auth/logout/";
 var COOKIE_TOKEN_TTL = "43200";
 var COOKIE_REFRESH_TTL = "172800";
 var COOKIE_SECURE = true;
@@ -100,6 +101,7 @@ function buildAuthConfig({
     TOKEN_ENDPOINT,
     REFRESH_ENDPOINT,
     VERIFY_ENDPOINT,
+    LOGOUT_ENDPOINT,
     ON_LOGIN: onLogin,
     ON_LOGOUT: onLogout
   };
@@ -651,6 +653,7 @@ exports.COOKIE_REFRESH_TTL = COOKIE_REFRESH_TTL;
 exports.COOKIE_SECURE = COOKIE_SECURE;
 exports.COOKIE_TOKEN_TTL = COOKIE_TOKEN_TTL;
 exports.HANDLED_HTTP_STATUSES = HANDLED_HTTP_STATUSES;
+exports.LOGOUT_ENDPOINT = LOGOUT_ENDPOINT;
 exports.MAX_QUERY_RETRIES = MAX_QUERY_RETRIES;
 exports.MAX_RETRIES = MAX_RETRIES;
 exports.MAX_RETRY_AFTER_MS = MAX_RETRY_AFTER_MS;

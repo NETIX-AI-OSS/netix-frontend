@@ -3,6 +3,7 @@ import {
   buildAuthConfig,
   COOKIE_REFRESH_TTL,
   COOKIE_TOKEN_TTL,
+  LOGOUT_ENDPOINT,
   REFRESH_ENDPOINT,
   TOKEN_ENDPOINT,
   VERIFY_ENDPOINT,
@@ -14,6 +15,20 @@ it('pins the fleet constants the seven app copies drifted around', () => {
   expect(TOKEN_ENDPOINT).toBe('/auth/token/')
   expect(REFRESH_ENDPOINT).toBe('/auth/token/refresh/')
   expect(VERIFY_ENDPOINT).toBe('/auth/token/verify/')
+  expect(LOGOUT_ENDPOINT).toBe('/auth/logout/')
+})
+
+// envoy-ts-auth skips the server revocation call when LOGOUT_ENDPOINT is unset, so logout would
+// only clear this browser's cookies and a copied token would stay valid until it expires.
+it.each([
+  ['deployed', { authBaseUrl: 'https://user.api.netixai.dev', hostname: 'viz.netixai.dev' }],
+  ['dev', { authBaseUrl: '/user-api', dev: true, hostname: 'localhost' }],
+])('revokes the server session on logout when %s', (_label, options) => {
+  const config = buildAuthConfig({ baseDomain: 'netixai.dev', ...options })
+  expect(config.LOGOUT_ENDPOINT).toBe('/auth/logout/')
+  expect(`${config.AUTH_BASE_URL}${config.LOGOUT_ENDPOINT}`).toBe(
+    `${options.authBaseUrl}/auth/logout/`,
+  )
 })
 
 it('derives the whole deployed config from the base domain', () => {
@@ -30,6 +45,7 @@ it('derives the whole deployed config from the base domain', () => {
     BASE_DOMAIN: 'netixai.dev',
     CURRENT_APP_DOMAIN: 'cafm.netixai.dev',
     COOKIE_SECURE: true,
+    LOGOUT_ENDPOINT: '/auth/logout/',
   })
   expect(config.ON_LOGIN).toBeUndefined()
   expect(config.ON_LOGOUT).toBeUndefined()

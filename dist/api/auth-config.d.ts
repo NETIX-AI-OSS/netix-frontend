@@ -16,6 +16,12 @@
 declare const TOKEN_ENDPOINT = "/auth/token/";
 declare const REFRESH_ENDPOINT = "/auth/token/refresh/";
 declare const VERIFY_ENDPOINT = "/auth/token/verify/";
+/**
+ * envoy-ts-auth POSTs here on logout (and before replacing a session on login), so
+ * user-management revokes the access token and blacklists the refresh token. Without it logout
+ * only clears this browser's copies and a copied token keeps working until it expires.
+ */
+declare const LOGOUT_ENDPOINT = "/auth/logout/";
 declare const COOKIE_TOKEN_TTL = "43200";
 declare const COOKIE_REFRESH_TTL = "172800";
 /**
@@ -72,11 +78,12 @@ type AuthConfig = {
     TOKEN_ENDPOINT: string;
     REFRESH_ENDPOINT: string;
     VERIFY_ENDPOINT: string;
+    LOGOUT_ENDPOINT: string;
     ON_LOGIN?: () => void;
     ON_LOGOUT?: () => void;
 };
 /** The AUTH_CONFIG object envoy-ts-auth expects, fully derived from the base domain. */
 declare function buildAuthConfig({ baseDomain, authBaseUrl, dev, hostname, onLogin, onLogout, narrowBaseDomain, }: BuildAuthConfigOptions): AuthConfig;
 
-export { COOKIE_REFRESH_TTL, COOKIE_SECURE, COOKIE_TOKEN_TTL, REFRESH_ENDPOINT, TOKEN_ENDPOINT, VERIFY_ENDPOINT, buildAuthConfig };
+export { COOKIE_REFRESH_TTL, COOKIE_SECURE, COOKIE_TOKEN_TTL, LOGOUT_ENDPOINT, REFRESH_ENDPOINT, TOKEN_ENDPOINT, VERIFY_ENDPOINT, buildAuthConfig };
 export type { AuthConfig, BuildAuthConfigOptions };
