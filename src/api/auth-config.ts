@@ -17,6 +17,12 @@
 export const TOKEN_ENDPOINT = '/auth/token/'
 export const REFRESH_ENDPOINT = '/auth/token/refresh/'
 export const VERIFY_ENDPOINT = '/auth/token/verify/'
+/**
+ * envoy-ts-auth POSTs here on logout (and before replacing a session on login), so
+ * user-management revokes the access token and blacklists the refresh token. Without it logout
+ * only clears this browser's copies and a copied token keeps working until it expires.
+ */
+export const LOGOUT_ENDPOINT = '/auth/logout/'
 
 // Cookie TTLs match the JWTs they carry: TOKEN_LIFETIME_MINS 720, REFRESH_LIFETIME_DAYS 2.
 export const COOKIE_TOKEN_TTL = '43200'
@@ -77,6 +83,7 @@ export type AuthConfig = {
   TOKEN_ENDPOINT: string
   REFRESH_ENDPOINT: string
   VERIFY_ENDPOINT: string
+  LOGOUT_ENDPOINT: string
   ON_LOGIN?: () => void
   ON_LOGOUT?: () => void
 }
@@ -120,6 +127,7 @@ export function buildAuthConfig({
     TOKEN_ENDPOINT,
     REFRESH_ENDPOINT,
     VERIFY_ENDPOINT,
+    LOGOUT_ENDPOINT,
     ON_LOGIN: onLogin,
     ON_LOGOUT: onLogout,
   }
