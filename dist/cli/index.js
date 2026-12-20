@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
-import { realpathSync, readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync, cpSync, renameSync } from 'fs';
+import { realpathSync, readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync, cpSync, rmSync, renameSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { styleText, promisify, parseArgs } from 'util';
 import { execFile, spawn } from 'child_process';
@@ -9292,6 +9292,7 @@ var DEPLOY_FILES = [
   "app-ui-ingress-httproute.yaml",
   ".github/workflows/docker-image-push.yaml"
 ];
+var RETIRED_FILES = ["app-ui-ingress.yaml"];
 var DEV_PORT_FILES = ["docker-compose.yaml", "Dockerfile"];
 var DOC_FILES = ["README.md", "docs/AGENTS.md"];
 function applyScaffoldTransforms(root, options) {
@@ -9309,6 +9310,11 @@ function applyScaffoldTransforms(root, options) {
   edit("index.html", (c) => rewriteIndexHtml(c, options));
   edit("app/lib/organization-locale.ts", (c) => rewriteOrganizationLocale(c, options));
   for (const path of DEPLOY_FILES) edit(path, (c) => rewriteDeployFile(c, options));
+  for (const path of RETIRED_FILES)
+    if (existsSync(join(root, path))) {
+      rmSync(join(root, path));
+      notes.push(`removed ${path} (retired: the HTTPRoute serves the app)`);
+    }
   for (const [from, to] of Object.entries(deployRenames(options)))
     if (existsSync(join(root, from))) renameSync(join(root, from), join(root, to));
   if (edit(".env", (c) => rewriteEnv(c, options))) notes.push("wrote .env");

@@ -124,6 +124,16 @@ it('tolerates a template missing the renameable manifests', () => {
   expect(existsSync(join(dir.path, 'ops-console-ui-deployment.yaml'))).toBe(true)
 })
 
+it('removes the retired Ingress an older template ref still ships', () => {
+  writeFileSync(join(dir.path, 'app-ui-ingress.yaml'), 'kind: Ingress\nmetadata:\n  name: app-ui\n')
+  const notes = applyScaffoldTransforms(dir.path, options())
+
+  expect(notes).toContain('removed app-ui-ingress.yaml (retired: the HTTPRoute serves the app)')
+  expect(existsSync(join(dir.path, 'app-ui-ingress.yaml'))).toBe(false)
+  expect(existsSync(join(dir.path, 'ops-console-ui-ingress.yaml'))).toBe(false)
+  expect(existsSync(join(dir.path, 'ops-console-ui-ingress-httproute.yaml'))).toBe(true)
+})
+
 describe('applyServiceWiring (netix service add)', () => {
   it('wires a second service into an app scaffolded with one, using schema columns when present', () => {
     applyScaffoldTransforms(dir.path, options({ services: ['data'] }))

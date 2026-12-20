@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { readSchemaColumns, specPathFor } from './openapi'
@@ -38,6 +38,9 @@ const DEPLOY_FILES = [
   '.github/workflows/docker-image-push.yaml',
 ]
 
+/** Manifests older template refs still ship that no cluster serves: removed, not carried with the template's identity. */
+const RETIRED_FILES = ['app-ui-ingress.yaml']
+
 /** Files carrying the dev-server port (vite.config.ts is handled with its proxy edit). */
 const DEV_PORT_FILES = ['docker-compose.yaml', 'Dockerfile']
 
@@ -67,6 +70,11 @@ export function applyScaffoldTransforms(root: string, options: ScaffoldOptions):
   edit('app/lib/organization-locale.ts', (c) => rewriteOrganizationLocale(c, options))
 
   for (const path of DEPLOY_FILES) edit(path, (c) => rewriteDeployFile(c, options))
+  for (const path of RETIRED_FILES)
+    if (existsSync(join(root, path))) {
+      rmSync(join(root, path))
+      notes.push(`removed ${path} (retired: the HTTPRoute serves the app)`)
+    }
   for (const [from, to] of Object.entries(deployRenames(options)))
     if (existsSync(join(root, from))) renameSync(join(root, from), join(root, to))
 
