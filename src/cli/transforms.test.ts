@@ -98,6 +98,7 @@ it('rewrites the deploy identity and host in every manifest', () => {
   expect(deployRenames(options())).toEqual({
     'app-ui-deployment.yaml': 'asset-console-ui-deployment.yaml',
     'app-ui-ingress-httproute.yaml': 'asset-console-ui-ingress-httproute.yaml',
+    'app-ui-ingress.yaml': 'asset-console-ui-ingress.yaml',
   })
 })
 
