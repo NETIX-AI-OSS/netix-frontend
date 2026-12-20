@@ -1,4 +1,4 @@
-# Gateway API twin of app-ui-ingress.yaml (Gateway API migration phase 1); change both files together until the Ingress is retired.
+# app-ui edge config on Gateway netix-gateway/netix-edge (Envoy Gateway, TLS on its https listener): the HTTPRoute sets the security headers, the SecurityPolicy CORS, the BackendTrafficPolicy the rate limit.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

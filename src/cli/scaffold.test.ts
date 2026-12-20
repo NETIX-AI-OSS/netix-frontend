@@ -115,12 +115,12 @@ it('notes files the template no longer carries instead of failing', () => {
 })
 
 it('tolerates a template missing the renameable manifests', () => {
-  rmSync(join(dir.path, 'app-ui-ingress.yaml'))
+  rmSync(join(dir.path, 'app-ui-ingress-httproute.yaml'))
   applyScaffoldTransforms(dir.path, options({ services: ['user'] }))
 
   expect(existsSync(join(dir.path, 'app/client/http-user-service-client.ts'))).toBe(true)
   expect(existsSync(join(dir.path, 'app/client/http-user-service-client.test.ts'))).toBe(true)
-  expect(existsSync(join(dir.path, 'ops-console-ui-ingress.yaml'))).toBe(false)
+  expect(existsSync(join(dir.path, 'ops-console-ui-ingress-httproute.yaml'))).toBe(false)
   expect(existsSync(join(dir.path, 'ops-console-ui-deployment.yaml'))).toBe(true)
 })
 
