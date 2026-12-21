@@ -111,12 +111,13 @@ export function rewriteDevPort(content: string, options: ScaffoldOptions): strin
   return content.replaceAll(String(TEMPLATE_DEV_PORT), String(options.devPort))
 }
 
-/** Files whose on-disk names carry the deploy identity. */
+/** Files whose on-disk names carry the deploy identity; a missing one is left alone. */
 export function deployRenames(options: ScaffoldOptions): Record<string, string> {
   return {
     'app-ui-deployment.yaml': `${options.name}-deployment.yaml`,
-    'app-ui-ingress.yaml': `${options.name}-ingress.yaml`,
     'app-ui-ingress-httproute.yaml': `${options.name}-ingress-httproute.yaml`,
+    // Only older template refs still ship the retired ingress-nginx manifest.
+    'app-ui-ingress.yaml': `${options.name}-ingress.yaml`,
   }
 }
 

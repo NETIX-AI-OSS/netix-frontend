@@ -34,10 +34,15 @@ import {
 const DEPLOY_FILES = [
   'docker-compose.yaml',
   'app-ui-deployment.yaml',
-  'app-ui-ingress.yaml',
   'app-ui-ingress-httproute.yaml',
   '.github/workflows/docker-image-push.yaml',
 ]
+
+/**
+ * The retired ingress-nginx manifest, which only older template refs still ship: rewritten (and
+ * renamed, see deployRenames) like the other deploy files when present, not noted when absent.
+ */
+const LEGACY_DEPLOY_FILES = ['app-ui-ingress.yaml']
 
 /** Files carrying the dev-server port (vite.config.ts is handled with its proxy edit). */
 const DEV_PORT_FILES = ['docker-compose.yaml', 'Dockerfile']
@@ -68,6 +73,8 @@ export function applyScaffoldTransforms(root: string, options: ScaffoldOptions):
   edit('app/lib/organization-locale.ts', (c) => rewriteOrganizationLocale(c, options))
 
   for (const path of DEPLOY_FILES) edit(path, (c) => rewriteDeployFile(c, options))
+  for (const path of LEGACY_DEPLOY_FILES)
+    if (existsSync(join(root, path))) edit(path, (c) => rewriteDeployFile(c, options))
   for (const [from, to] of Object.entries(deployRenames(options)))
     if (existsSync(join(root, from))) renameSync(join(root, from), join(root, to))
 

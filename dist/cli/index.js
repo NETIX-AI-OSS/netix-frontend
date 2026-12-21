@@ -8772,8 +8772,9 @@ function rewriteDevPort(content, options) {
 function deployRenames(options) {
   return {
     "app-ui-deployment.yaml": `${options.name}-deployment.yaml`,
-    "app-ui-ingress.yaml": `${options.name}-ingress.yaml`,
-    "app-ui-ingress-httproute.yaml": `${options.name}-ingress-httproute.yaml`
+    "app-ui-ingress-httproute.yaml": `${options.name}-ingress-httproute.yaml`,
+    // Only older template refs still ship the retired ingress-nginx manifest.
+    "app-ui-ingress.yaml": `${options.name}-ingress.yaml`
   };
 }
 function rewriteEnv(content, options) {
@@ -9290,10 +9291,10 @@ function buildDevUpstreamEntry(key, service) {
 var DEPLOY_FILES = [
   "docker-compose.yaml",
   "app-ui-deployment.yaml",
-  "app-ui-ingress.yaml",
   "app-ui-ingress-httproute.yaml",
   ".github/workflows/docker-image-push.yaml"
 ];
+var LEGACY_DEPLOY_FILES = ["app-ui-ingress.yaml"];
 var DEV_PORT_FILES = ["docker-compose.yaml", "Dockerfile"];
 var DOC_FILES = ["README.md", "docs/AGENTS.md"];
 function applyScaffoldTransforms(root, options) {
@@ -9311,6 +9312,8 @@ function applyScaffoldTransforms(root, options) {
   edit("index.html", (c) => rewriteIndexHtml(c, options));
   edit("app/lib/organization-locale.ts", (c) => rewriteOrganizationLocale(c, options));
   for (const path of DEPLOY_FILES) edit(path, (c) => rewriteDeployFile(c, options));
+  for (const path of LEGACY_DEPLOY_FILES)
+    if (existsSync(join(root, path))) edit(path, (c) => rewriteDeployFile(c, options));
   for (const [from, to] of Object.entries(deployRenames(options)))
     if (existsSync(join(root, from))) renameSync(join(root, from), join(root, to));
   if (edit(".env", (c) => rewriteEnv(c, options))) notes.push("wrote .env");
