@@ -4,6 +4,17 @@ The shared NETIX frontend platform: a small importable runtime contract, a shadc
 
 This is the only agent guide in the repository. The root `AGENTS.md` and `CLAUDE.md` are symlinks to this file so agent tooling still auto-loads it; edit this file, never the symlinks.
 
+## Delivery workflow
+
+- Read `REVIEWER.md` before changing anything: it holds the rules a reviewer applies here.
+- Every pull request body has three sections: Summary (what changed and why), Evidence (output
+  from running something, not reasoning) and Merge danger (can it be undone by reverting, and
+  who is affected if it is wrong).
+- This repository is public. Put no customer name, host name, internal repository name or
+  internal reasoning in code, commits, issues or pull requests.
+- Automated agents never merge, enable auto-merge, push to the default branch or create
+  release tags.
+
 ## The one rule
 
 **Importable vs copy-in.** Shared logic is importable: `api`, `auth`, `hooks`, tokens + `styles.css` + `theme`, `i18n`, `utils`, and `presets/*`. UI is never importable: primitives and reusable composites reach apps through `shadcn add @netix/<item>` and apps own the copies. The registry contains components only; component-private hooks stay colocated with their component. App-specific shell and feature code belongs to frontend-template or the app.

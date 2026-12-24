@@ -25,7 +25,7 @@ Shared non-visual hooks are imported from `netix-frontend/hooks`; auth types and
 - NETIX reusable composites come from **@netix**: `pnpm dlx shadcn add @netix/data-table`, or the wrapper `npx netix add data-table` (bare names are namespaced automatically).
 - The `data-table` component closure is **already in a scaffolded app** because every generated service page renders it. DataTable's filter, pagination, TanStack setup and private hook ship inside the DataTable folder; supporting `option-list`, `loading-state`, and `empty-state` components are installed with it.
 
-Registry sources live in `registry/netix/` here, are tested in this repo against verbatim base-nova fixtures, and are built with `pnpm registry:build` into `r/` (committed, drift-gated). The `<ref>` in the URL pins the registry version an app tracks, scaffolds pin the release tag; move it deliberately.
+Registry sources live in `registry/netix/` here, are tested in this repo (composites against the registry primitives in `registry/netix/ui`), and are built with `pnpm registry:build` into `r/` (committed, drift-gated). The `<ref>` in the URL pins the registry version an app tracks, scaffolds pin `REGISTRY_REF` from `src/cli/refs.ts`, which stays on an older tag while `r/` is unchanged; move it deliberately.
 
 Item catalogue: ui (the eleven canon primitives above) and reusable composites (`data-table`, `confirm-modal`, `form-modal`, `fancy-combobox`, `tree-view`, `option-list`, `loading-state`, `empty-state`). There are no hook, shell, page, `column-filter`, `pagination-controls`, `data-table-types`, or `table-features` items.
 
