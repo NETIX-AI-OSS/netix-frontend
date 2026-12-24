@@ -7,7 +7,7 @@ One rule organises everything: **shared logic is imported; visual source is copi
 ## Install
 
 ```json
-"netix-frontend": "github:NETIX-AI-OSS/netix-frontend#v2.0.0"
+"netix-frontend": "github:NETIX-AI-OSS/netix-frontend#v2.2.1"
 ```
 
 Immutable git tags, `dist/` committed, no build step on install, no npm registry. Only `react` is a required peer; everything else is optional and per-entry.
@@ -59,10 +59,10 @@ Token source of truth: `tokens/netix.tokens.json` → `pnpm gen:tokens` fans out
 
 ## The @netix registry
 
-Component sources live in `registry/netix/components`, are tested here against verbatim base-nova fixtures, and are built into `r/` (committed). Apps consume them through `components.json`:
+Component sources live in `registry/netix/ui` (primitives) and `registry/netix/components` (composites); composites are tested here against the registry primitives, and everything is built into `r/` (committed). Apps consume them through `components.json`:
 
 ```json
-"registries": { "@netix": "https://raw.githubusercontent.com/NETIX-AI-OSS/netix-frontend/v2.0.0/r/{name}.json" }
+"registries": { "@netix": "https://raw.githubusercontent.com/NETIX-AI-OSS/netix-frontend/v2.1.0/r/{name}.json" }
 ```
 
 @netix carries the eleven primitives required by NETIX composites (`@netix/button`, `@netix/table`, …) plus reusable composites: DataTable, modals, combobox, and tree view. It does not publish hooks, application components, shells, or pages. Primitives outside the canon set come from the official shadcn registry in the `base-nova` style. Full catalogue and rules: [docs/design-system](docs/design-system/README.md).
@@ -73,7 +73,7 @@ Component sources live in `registry/netix/components`, are tested here against v
 pnpm install
 pnpm build            # gen:tokens + tsup (JS, d.ts, the netix CLI)
 pnpm registry:build   # registry.json -> r/
-pnpm test:coverage    # gates: 100% (api/i18n/tokens/utils), 90% (theme/cli/registry)
+pnpm test:coverage    # gates: 100% (api/auth/hooks/i18n/tokens/utils), 90% (theme/cli/registry)
 pnpm typecheck && pnpm lint && pnpm format:check
 ```
 
