@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {
+  type AuthConfig,
   buildAuthConfig,
   COOKIE_REFRESH_TTL,
   COOKIE_TOKEN_TTL,
@@ -29,6 +30,25 @@ it.each([
   expect(`${config.AUTH_BASE_URL}${config.LOGOUT_ENDPOINT}`).toBe(
     `${options.authBaseUrl}/auth/logout/`,
   )
+})
+
+// `pnpm typecheck` is the assertion: requiring a new key would break hand-written configs in a minor release.
+it('accepts a hand-written config from before LOGOUT_ENDPOINT existed', () => {
+  const config: AuthConfig = {
+    COOKIE_TOKEN_TTL,
+    COOKIE_REFRESH_TTL,
+    COOKIE_SECURE: true,
+    COOKIE_DOMAIN: 'netixai.dev',
+    LOGIN_PAGE_URL: 'https://netixai.dev/',
+    AUTH_BASE_URL: 'https://user.api.netixai.dev',
+    LAUNCHPAD_PAGE_URL: 'https://netixai.dev/',
+    BASE_DOMAIN: 'netixai.dev',
+    CURRENT_APP_DOMAIN: 'viz.netixai.dev',
+    TOKEN_ENDPOINT,
+    REFRESH_ENDPOINT,
+    VERIFY_ENDPOINT,
+  }
+  expect(config.LOGOUT_ENDPOINT).toBeUndefined()
 })
 
 it('derives the whole deployed config from the base domain', () => {
