@@ -24,8 +24,8 @@ Changes:
   and before a login replaces a session, so the backend can revoke the access token and blacklist the
   refresh token. The call is best-effort: a failure is logged and logout continues. Older
   envoy-ts-auth versions ignore the key. Until now logout only cleared that browser's cookies and a
-  copied token kept working until it expired. The key is required on the exported `AuthConfig` type,
-  so a hand-written object of that type must add it.
+  copied token kept working until it expired. The key is optional on the exported `AuthConfig` type,
+  so a hand-written object still compiles, but add the key to it to get the revocation.
 - i18n (fixed): `createOrganizationLocale` drops the result of a superseded request, including two
   requests for the same user, and writes stored preferences in order. A slow older response or write
   could bring back the previous language.
@@ -45,7 +45,7 @@ Changes:
   `PlatformLanguage` type, for `en`, `ar`, `fr`, `es`, `nl`, `de` and `ru`.
 - i18n (added): `commonTranslations` and `commonResources` carry `fr`, `nl`, `de` and `ru`.
   `CommonLanguage` widens to all seven, so an exhaustive `Record<CommonLanguage, …>` needs the new
-  keys. The Spanish `no` string changed from "No" to "Ninguno".
+  keys.
 - Peer ranges: `i18next` is now `>=25.7.0 <28` and `react-i18next` `>=15.7.0 <19`. The lower bounds
   are unchanged.
 - cli (changed): `netix init` rewrites and renames the template's `app-ui-ingress-httproute.yaml`
