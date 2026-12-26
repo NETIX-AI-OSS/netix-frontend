@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.3.0, 2026-12-26
+## v2.3.0, 2026-12-27
 
 Minor release: race-safe organization locale, logout that revokes the server session, seven platform
 languages, and right-to-left registry components. No export was removed.
@@ -65,6 +65,8 @@ Changes:
   under `dir="rtl"`. Left-to-right layout is unchanged.
 - registry `data-table` (added): `pagination.locale` formats page numbers and counts, and
   `labels.navigation` names the pagination landmark. The controls wrap inside narrow cards.
+- registry `data-table` (changed): the default summary uses a hyphen, "Showing 1-10 of 95", instead of
+  an en dash. Update tests that match the old text, or pass `labels.showingResults`.
 - registry `ui/dialog`, `confirm-modal`, `form-modal` (added): `closeLabel` translates the close
   button; the default stays "Close".
 - registry (fixed): composites install under the `components` alias configured in `components.json`
