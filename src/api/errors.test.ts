@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { ApiError, getErrorStatusCode, isApiError, isRetryableStatus } from './errors'
+import {
+  ApiError,
+  getErrorStatusCode,
+  isApiError,
+  isRetryableError,
+  isRetryableStatus,
+} from './errors'
 
 describe('ApiError', () => {
   it('joins messages into the Error message and the compat aliases', () => {
@@ -71,5 +77,19 @@ describe('isRetryableStatus', () => {
 
   it.each([null, 400, 401, 403, 404, 422, 499])('does not retry %s', (status) => {
     expect(isRetryableStatus(status)).toBe(false)
+  })
+})
+
+describe('isRetryableError', () => {
+  it('follows the status of the error', () => {
+    expect(isRetryableError(new ApiError(503, ['Down']))).toBe(true)
+    expect(isRetryableError({ isAxiosError: true, code: 'ERR_NETWORK' })).toBe(true)
+    expect(isRetryableError(new ApiError(404, ['Nope']))).toBe(false)
+    expect(isRetryableError(new Error('boom'))).toBe(false)
+  })
+
+  it('never retries a cancelled request, whatever its status', () => {
+    expect(isRetryableError({ isAxiosError: true, code: 'ERR_CANCELED' })).toBe(false)
+    expect(isRetryableError({ code: 'ERR_CANCELED', response: { status: 503 } })).toBe(false)
   })
 })

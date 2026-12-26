@@ -1,4 +1,4 @@
-import { getErrorStatusCode, isRetryableStatus } from './errors'
+import { isRetryableError } from './errors'
 import { isCanceledRequest } from './predicates'
 import { type ScheduleRetry, scheduleWithTimeout } from './retry'
 import { getErrorRetryAfterMs } from './retry-after'
@@ -30,8 +30,7 @@ export function computeSwrBackoffDelayMs(attempt: number): number {
 }
 
 export function isRetryableSwrError(error: unknown): boolean {
-  if (isCanceledRequest(error)) return false
-  return isRetryableStatus(getErrorStatusCode(error))
+  return isRetryableError(error)
 }
 
 /**
