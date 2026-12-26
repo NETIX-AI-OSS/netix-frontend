@@ -1,4 +1,4 @@
-import { isRecord } from './predicates'
+import { isCanceledRequest, isRecord } from './predicates'
 
 export type ApiErrorOptions = {
   retryAfterMs?: number
@@ -52,4 +52,10 @@ export function isRetryableStatus(statusCode: number | null): boolean {
   if (statusCode === null) return false
   if (statusCode === 0 || statusCode === 408 || statusCode === 429) return true
   return statusCode >= 500
+}
+
+/** The rule both cache layers share: never a cancelled request, otherwise by status. */
+export function isRetryableError(error: unknown): boolean {
+  if (isCanceledRequest(error)) return false
+  return isRetryableStatus(getErrorStatusCode(error))
 }
