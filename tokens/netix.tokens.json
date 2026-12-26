@@ -297,7 +297,6 @@
       "control-px-lg": "1rem"
     }
   },
-  "density": {},
   "tailwind": {
     "colors": {
       "background": "background",

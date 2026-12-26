@@ -110,14 +110,6 @@ const styleRadiusDecls = (src) =>
     .filter(([name]) => name.startsWith('radius-'))
     .map(([name, value]) => decl(name, value))
 
-const densityBlocks = (src) =>
-  Object.entries(src.density).map(([name, tokens]) =>
-    block(
-      `[data-density='${name}']`,
-      Object.entries(tokens).map(([token, value]) => decl(token, value)),
-    ),
-  )
-
 const REDUCED_MOTION = `@media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -128,9 +120,6 @@ const REDUCED_MOTION = `@media (prefers-reduced-motion: reduce) {
     transition-duration: 0.001ms !important;
   }
 }`
-
-/** Collapses the blank-line runs that empty sections (e.g. no density blocks) leave behind. */
-const assemble = (parts) => parts.join('\n').replace(/\n{3,}/g, '\n\n')
 
 const keyframesCss = (src) =>
   Object.entries(src.tailwind.keyframes)
@@ -181,14 +170,14 @@ const themeBlocks = (src) => {
   ]
 }
 
-/** Compile-time-only variant for styles-notokens.css: no runtime CSS, no fonts. */
+/** The compile-time @theme contract on its own: no runtime CSS, no fonts. */
 export function buildThemeOnlyCss(src) {
   return [`/* ${BANNER} */`, '', ...themeBlocks(src), ''].join('\n')
 }
 
 export function buildTokensCss(src) {
   const [customVariant, , ...themeRest] = themeBlocks(src)
-  return assemble([
+  return [
     `/* ${BANNER} */`,
     '',
     customVariant,
@@ -200,8 +189,6 @@ export function buildTokensCss(src) {
     block('.dark', modeBody(src, 'dark')),
     '',
     ...styleBlocks(src),
-    '',
-    ...densityBlocks(src),
     '',
     ...themeRest,
     '',
@@ -223,7 +210,7 @@ export function buildTokensCss(src) {
     '',
     REDUCED_MOTION,
     '',
-  ])
+  ].join('\n')
 }
 
 /** App-shell base styles shared by every scaffolded app; ported from the template's globals. */
@@ -283,7 +270,7 @@ export function buildStylesCss(root = ROOT) {
 
 export function buildVarsCss(src) {
   const dark = modeBody(src, 'dark')
-  return assemble([
+  return [
     `/* ${BANNER} */`,
     '/* Plain custom properties for apps without Tailwind: OS preference first, [data-theme] wins. */',
     '',
@@ -305,11 +292,9 @@ export function buildVarsCss(src) {
     '',
     ...styleBlocks(src),
     '',
-    ...densityBlocks(src),
-    '',
     REDUCED_MOTION,
     '',
-  ])
+  ].join('\n')
 }
 
 /** Serializes a plain JSON value as a prettier-shaped JS literal. */
