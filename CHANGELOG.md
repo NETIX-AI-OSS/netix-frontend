@@ -53,8 +53,8 @@ Changes:
   older template ref ships it.
 - cli (changed): generated service pages take their text from `useTranslation` with English defaults,
   and format numbers and pagination for the active language. They pass the new DataTable pagination
-  `locale` and `navigation` label, so an app with an older DataTable copy must update it before
-  `netix service add` generates a page.
+  `locale` and `navigation` label. An older DataTable copy still compiles but ignores both, so update
+  it to get localized page numbers.
 - cli (fixed): new `orval.config.ts` entries write models to `app/client/gen/<service>/models`, so the
   API and model barrels no longer overwrite each other. Existing entries are left alone.
 - cli (added): `netix init` runs the template's `sync:theme-init` script after the install, when the
