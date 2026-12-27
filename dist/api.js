@@ -210,6 +210,10 @@ function isRetryableStatus(statusCode) {
   if (statusCode === 0 || statusCode === 408 || statusCode === 429) return true;
   return statusCode >= 500;
 }
+function isRetryableError(error) {
+  if (isCanceledRequest(error)) return false;
+  return isRetryableStatus(getErrorStatusCode(error));
+}
 
 // src/api/retry-after.ts
 var MAX_RETRY_AFTER_MS = 1e4;
@@ -497,8 +501,7 @@ var BASE_DELAY_MS2 = 1e3;
 var MAX_DELAY_MS = 4e3;
 function shouldRetryQuery(failureCount, error, maxRetries = MAX_QUERY_RETRIES) {
   if (failureCount >= maxRetries) return false;
-  if (isCanceledRequest(error)) return false;
-  return isRetryableStatus(getErrorStatusCode(error));
+  return isRetryableError(error);
 }
 function queryRetryDelay(attemptIndex, error) {
   const base = Math.min(BASE_DELAY_MS2 * 2 ** attemptIndex, MAX_DELAY_MS);
@@ -523,8 +526,7 @@ function computeSwrBackoffDelayMs(attempt) {
   return Math.round(capped * (0.5 + Math.random() * 0.5));
 }
 function isRetryableSwrError(error) {
-  if (isCanceledRequest(error)) return false;
-  return isRetryableStatus(getErrorStatusCode(error));
+  return isRetryableError(error);
 }
 function createSwrOnErrorRetry(options = {}) {
   const {

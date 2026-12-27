@@ -1,5 +1,4 @@
-import { getErrorStatusCode, isRetryableStatus } from './errors'
-import { isCanceledRequest } from './predicates'
+import { isRetryableError } from './errors'
 import { getErrorRetryAfterMs } from './retry-after'
 
 /** Retries after the first attempt; react-query hands the predicate a 0-based failure count. */
@@ -13,8 +12,7 @@ export function shouldRetryQuery(
   maxRetries: number = MAX_QUERY_RETRIES,
 ): boolean {
   if (failureCount >= maxRetries) return false
-  if (isCanceledRequest(error)) return false
-  return isRetryableStatus(getErrorStatusCode(error))
+  return isRetryableError(error)
 }
 
 /** Capped exponential backoff with 25% jitter, never shorter than a server-provided Retry-After. */

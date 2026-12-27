@@ -11,7 +11,8 @@
  *   node scripts/sync-template-components.mjs ../frontend-template --check
  *
  * `--check` exits non-zero on drift and writes nothing, for CI and for the release
- * checklist: sync + tag the template BEFORE bumping src/cli/refs.ts.
+ * checklist. Release order, library first: sync the template, bump src/cli/refs.ts and
+ * tag this repo, then move the template's netix-frontend pin and tag the template.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'

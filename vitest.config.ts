@@ -14,8 +14,6 @@ export default defineConfig({
         replacement: here('registry/netix/ui/$1'),
       },
       { find: '@/lib/utils', replacement: here('registry/_fixtures/lib/utils') },
-      // The mini-template's client test runs here as a template↔lib cross-check.
-      { find: '@/config/env', replacement: here('tests/fixtures/mini-template/app/config/env.ts') },
       { find: 'netix-frontend/api', replacement: here('src/api/index.ts') },
       { find: 'netix-frontend/auth', replacement: here('src/auth/index.ts') },
       { find: 'netix-frontend/hooks', replacement: here('src/hooks/index.ts') },

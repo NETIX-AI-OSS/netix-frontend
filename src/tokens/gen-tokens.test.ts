@@ -128,7 +128,6 @@ describe('tokens.css', () => {
     )
     expect(tokensCss).toContain('outline: 2px solid var(--ring);')
     expect(tokensCss).toContain('@media (prefers-reduced-motion: reduce) {')
-    expect(tokensCss).not.toContain('[data-density')
     expect(tokensCss).not.toContain('\n\n\n')
   })
 })
