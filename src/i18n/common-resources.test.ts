@@ -17,6 +17,19 @@ describe('common resources', () => {
     }
   })
 
+  it('labels a false value with the negative word, not "none"', () => {
+    const labels = PLATFORM_LANGUAGES.map((language) => [language, commonTranslations[language].no])
+    expect(Object.fromEntries(labels)).toEqual({
+      en: 'No',
+      ar: 'لا',
+      fr: 'Non',
+      es: 'No',
+      nl: 'Nee',
+      de: 'Nein',
+      ru: 'Нет',
+    })
+  })
+
   it('exposes a mergeable resource bundle and direction metadata for every platform language', () => {
     expect(COMMON_NAMESPACE).toBe('common')
     expect(Object.keys(commonResources).sort()).toEqual([...PLATFORM_LANGUAGES].sort())

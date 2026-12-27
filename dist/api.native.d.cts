@@ -105,7 +105,8 @@ type AuthConfig = {
     TOKEN_ENDPOINT: string;
     REFRESH_ENDPOINT: string;
     VERIFY_ENDPOINT: string;
-    LOGOUT_ENDPOINT: string;
+    /** `buildAuthConfig` always sets it. Without it envoy-ts-auth skips the server revocation on logout. */
+    LOGOUT_ENDPOINT?: string;
     ON_LOGIN?: () => void;
     ON_LOGOUT?: () => void;
 };

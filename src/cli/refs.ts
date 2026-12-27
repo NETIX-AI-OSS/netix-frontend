@@ -5,10 +5,10 @@
  */
 
 /** Git ref of netix-frontend that scaffolded apps depend on. */
-export const LIB_REF = 'v2.2.1'
+export const LIB_REF = 'v2.3.0'
 
 /** Git ref serving the @netix shadcn registry (raw.githubusercontent). */
-export const REGISTRY_REF = 'v2.1.0'
+export const REGISTRY_REF = 'v2.3.0'
 
 /** shadcn CLI version used to build the registry and install its components. */
 export const SHADCN_VERSION = '4.23.0'

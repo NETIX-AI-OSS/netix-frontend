@@ -138,7 +138,7 @@ var common_es_default = {
   na: "NA",
   name: "Nombre",
   next: "Siguiente",
-  no: "Ninguno",
+  no: "No",
   no_data: "No hay nada aqu\xED",
   open: "Abierto",
   profile: "Perfil",

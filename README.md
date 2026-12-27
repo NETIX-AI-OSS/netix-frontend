@@ -7,7 +7,7 @@ One rule organises everything: **shared logic is imported; visual source is copi
 ## Install
 
 ```json
-"netix-frontend": "github:NETIX-AI-OSS/netix-frontend#v2.2.1"
+"netix-frontend": "github:NETIX-AI-OSS/netix-frontend#v2.3.0"
 ```
 
 Immutable git tags, `dist/` committed, no build step on install, no npm registry. Only `react` is a required peer; everything else is optional and per-entry.
@@ -62,7 +62,7 @@ Token source of truth: `tokens/netix.tokens.json` → `pnpm gen:tokens` fans out
 Component sources live in `registry/netix/ui` (primitives) and `registry/netix/components` (composites); composites are tested here against the registry primitives, and everything is built into `r/` (committed). Apps consume them through `components.json`:
 
 ```json
-"registries": { "@netix": "https://raw.githubusercontent.com/NETIX-AI-OSS/netix-frontend/v2.1.0/r/{name}.json" }
+"registries": { "@netix": "https://raw.githubusercontent.com/NETIX-AI-OSS/netix-frontend/v2.3.0/r/{name}.json" }
 ```
 
 @netix carries the eleven primitives required by NETIX composites (`@netix/button`, `@netix/table`, …) plus reusable composites: DataTable, modals, combobox, and tree view. It does not publish hooks, application components, shells, or pages. Primitives outside the canon set come from the official shadcn registry in the `base-nova` style. Full catalogue and rules: [docs/design-system](docs/design-system/README.md).

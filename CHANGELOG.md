@@ -1,5 +1,77 @@
 # Changelog
 
+## v2.3.0, 2026-12-27
+
+Minor release: race-safe organization locale, logout that revokes the server session, seven platform
+languages, and right-to-left registry components. No export was removed.
+
+What to do on upgrade:
+
+- An app that patches `netix-frontend` 2.2.1 for the organization-locale race can delete the patch
+  and its `patchedDependencies` entry: the fix is in this release.
+- Check that your auth backend serves `POST /auth/logout/` before you ship (see the first `api`
+  entry). Tests that compare the whole `buildAuthConfig` result need the new key.
+- Treat `null` from `refreshOrganizationLocale` as "nothing to apply", not as an error.
+- Copied components do not change by themselves. Point the `@netix` registry in `components.json` at
+  `v2.3.0` and run `netix add` again for the ones you want.
+
+Changes:
+
+- CLI: `LIB_REF` → `v2.3.0` so `netix init` scaffolds new apps on this release; `REGISTRY_REF` →
+  `v2.3.0` because `r/` changed.
+- api (changed): `buildAuthConfig` sets `LOGOUT_ENDPOINT: '/auth/logout/'`, also exported as a
+  constant from `./api` and `./api/auth-config`. envoy-ts-auth 1.4.0 and later POSTs there on logout,
+  and before a login replaces a session, so the backend can revoke the access token and blacklist the
+  refresh token. The call is best-effort: a failure is logged and logout continues. Older
+  envoy-ts-auth versions ignore the key. Until now logout only cleared that browser's cookies and a
+  copied token kept working until it expired. The key is optional on the exported `AuthConfig` type,
+  so a hand-written object still compiles, but add the key to it to get the revocation.
+- i18n (fixed): `createOrganizationLocale` drops the result of a superseded request, including two
+  requests for the same user, and writes stored preferences in order. A slow older response or write
+  could bring back the previous language.
+- i18n (fixed): `clearActiveIdentity`, a change of user or organization, and a change of language
+  restore the bundled catalog. The previous organization's wording could stay on screen or show
+  through `fallbackLng`.
+- i18n (changed): `refreshOrganizationLocale` returns `null` when a newer request, a logout or an
+  organization switch superseded it. It used to return the stale locale.
+- i18n (changed): `refreshOrganizationLocale` renders the preferred language before the health check,
+  so the bundled text follows the user's choice while the locale API is down.
+- i18n (changed): when the locale API resolves to another language than the one requested, and the app
+  bundles the requested one, the requested language stays on screen with its bundled text.
+- i18n (changed): `createI18n` passes an explicit `supportedLngs` on to i18next, so a language outside
+  the list falls back, and the document `lang` and `dir` follow the language that is displayed.
+  `normalizeLanguage` also accepts underscore tags such as `pt_BR`.
+- i18n (added): `PLATFORM_LANGUAGES`, `PLATFORM_LANGUAGE_INFO` (native name and direction) and the
+  `PlatformLanguage` type, for `en`, `ar`, `fr`, `es`, `nl`, `de` and `ru`.
+- i18n (added): `commonTranslations` and `commonResources` carry `fr`, `nl`, `de` and `ru`.
+  `CommonLanguage` widens to all seven, so an exhaustive `Record<CommonLanguage, …>` needs the new
+  keys.
+- Peer ranges: `i18next` is now `>=25.7.0 <28` and `react-i18next` `>=15.7.0 <19`. The lower bounds
+  are unchanged.
+- cli (changed): `netix init` rewrites and renames the template's `app-ui-ingress-httproute.yaml`
+  (Gateway API HTTPRoute). It no longer expects an Ingress manifest, but still rewrites one when an
+  older template ref ships it.
+- cli (changed): generated service pages take their text from `useTranslation` with English defaults,
+  and format numbers and pagination for the active language. They pass the new DataTable pagination
+  `locale` and `navigation` label. An older DataTable copy still compiles but ignores both, so update
+  it to get localized page numbers.
+- cli (fixed): new `orval.config.ts` entries write models to `app/client/gen/<service>/models`, so the
+  API and model barrels no longer overwrite each other. Existing entries are left alone.
+- cli (added): `netix init` runs the template's `sync:theme-init` script after the install, when the
+  template has one.
+- cli (changed): `SHADCN_VERSION` → `4.23.0`, the version `netix add` runs.
+- registry (changed): spacing, alignment, corners and popup animations in `badge`, `button`, `dialog`,
+  `field`, `popover`, `select`, `table` and `data-table` follow the text direction, so they mirror
+  under `dir="rtl"`. Left-to-right layout is unchanged.
+- registry `data-table` (added): `pagination.locale` formats page numbers and counts, and
+  `labels.navigation` names the pagination landmark. The controls wrap inside narrow cards.
+- registry `data-table` (changed): the default summary uses a hyphen, "Showing 1-10 of 95", instead of
+  an en dash. Update tests that match the old text, or pass `labels.showingResults`.
+- registry `ui/dialog`, `confirm-modal`, `form-modal` (added): `closeLabel` translates the close
+  button; the default stays "Close".
+- registry (fixed): composites install under the `components` alias configured in `components.json`
+  instead of a fixed `@/components` path.
+
 ## v2.2.1, 2026-10-15
 
 Bug-fix patch: the Nova palette's dark-mode gaps in the status ladder and the sequential ramp.
