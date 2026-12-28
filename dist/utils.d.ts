@@ -144,5 +144,15 @@ type FormatCurrencyOptions = {
 };
 declare function formatCurrency(value: number, options: FormatCurrencyOptions): string;
 
-export { DATE_FORMAT, DEFAULT_EMAIL_ERROR, FALLBACK_UPLOAD_FILENAME, FULL_DATE_FORMAT, FULL_DATE_FORMAT_EXPANDED_MONTH, FULL_DATE_TIME_FORMAT, FULL_DATE_WITHOUT_WEEK_FORMAT, GMT_FORMAT, MONTH_OPTIONS, STANDARD_TIME_FORMAT, STANDARD_TIME_FORMAT_WITHOUT_SECONDS, TIMEZONE, TIME_FORMAT, UPPERCASE_DATE_FORMAT, UPPERCASE_DATE_TIME_FORMAT, UTC_TIME_FORMAT, YEAR_OPTIONS, addDays, arrayToCommaSeparated, buildYearOptions, cn, commaSeparatedToArray, configureDates, emailValidator, endOfDay, filterIntersection, format, formatCurrency, formatDateAsEndOfDayUpperCase, formatDurationHMS, formatFileSize, formatTimerClock, getEnumOptions, getFileMetadata, getFormattedShiftTime, getFullDate, getFullDateByYear, getFullDateTime, getFullDateWithoutTime, getFullGmtTime, getFullUserName, getHourDifference, getMonthName, getMonthStartAndEnd, getNumberOfDaysInMonth, getStandardTime, getStandardTimeWithSecond, getTime, getTimeEstimate, getUpperCaseDate, getUpperCaseDateTime, getUserNameInitials, getWeekStartDate, intervalToDuration, isScheduleDayVaild, isScheduleDayValid, milliSecondsToDuration, normalizeClockString, parseLocalDate, removeDuplicates, removeEmptyAttributes, startOfDay, startOfHour, startOfMonth, subDays, subHours, timeDifference, toSafeUploadFilename };
-export type { DateArg, Duration, EnumOption, FileMetadata, FormatCurrencyOptions, IdKind, SelectOption, UserNameFields };
+type FormatMinorAmountOptions = {
+    /** Defaults to `en`. */
+    locale?: string;
+    /** `stripe` amounts use the provider's storage units; `manual` or none, the ISO 4217 minor unit. */
+    source?: string;
+    /** As in `Intl.NumberFormat`; defaults to `symbol`. */
+    currencyDisplay?: Intl.NumberFormatOptions['currencyDisplay'];
+};
+declare function formatMinorAmount(minor: number | null | undefined, currency: string | null | undefined, { locale, source, currencyDisplay }?: FormatMinorAmountOptions): string | null;
+
+export { DATE_FORMAT, DEFAULT_EMAIL_ERROR, FALLBACK_UPLOAD_FILENAME, FULL_DATE_FORMAT, FULL_DATE_FORMAT_EXPANDED_MONTH, FULL_DATE_TIME_FORMAT, FULL_DATE_WITHOUT_WEEK_FORMAT, GMT_FORMAT, MONTH_OPTIONS, STANDARD_TIME_FORMAT, STANDARD_TIME_FORMAT_WITHOUT_SECONDS, TIMEZONE, TIME_FORMAT, UPPERCASE_DATE_FORMAT, UPPERCASE_DATE_TIME_FORMAT, UTC_TIME_FORMAT, YEAR_OPTIONS, addDays, arrayToCommaSeparated, buildYearOptions, cn, commaSeparatedToArray, configureDates, emailValidator, endOfDay, filterIntersection, format, formatCurrency, formatDateAsEndOfDayUpperCase, formatDurationHMS, formatFileSize, formatMinorAmount, formatTimerClock, getEnumOptions, getFileMetadata, getFormattedShiftTime, getFullDate, getFullDateByYear, getFullDateTime, getFullDateWithoutTime, getFullGmtTime, getFullUserName, getHourDifference, getMonthName, getMonthStartAndEnd, getNumberOfDaysInMonth, getStandardTime, getStandardTimeWithSecond, getTime, getTimeEstimate, getUpperCaseDate, getUpperCaseDateTime, getUserNameInitials, getWeekStartDate, intervalToDuration, isScheduleDayVaild, isScheduleDayValid, milliSecondsToDuration, normalizeClockString, parseLocalDate, removeDuplicates, removeEmptyAttributes, startOfDay, startOfHour, startOfMonth, subDays, subHours, timeDifference, toSafeUploadFilename };
+export type { DateArg, Duration, EnumOption, FileMetadata, FormatCurrencyOptions, FormatMinorAmountOptions, IdKind, SelectOption, UserNameFields };

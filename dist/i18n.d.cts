@@ -719,5 +719,58 @@ declare function localeIdentity(user: LocaleUser | null | undefined): LocaleIden
 /** Identity-scoped organization locale coordinator; one instance per app. */
 declare function createOrganizationLocale(config: OrganizationLocaleConfig): OrganizationLocale;
 
-export { COMMON_NAMESPACE, PLATFORM_LANGUAGES, PLATFORM_LANGUAGE_INFO, commonResources, commonTranslations, createI18n, createOrganizationLocale, localeIdentity, normalizeLanguage };
-export type { CommonKey, CommonLanguage, CreateI18nOptions, Direction, EffectiveLocale, I18nPlugin, I18nSyncStorage, LocaleAsyncStorage, LocaleIdentity, LocaleRuntimeLike, LocaleTranslations, LocaleUser, OrganizationLocale, OrganizationLocaleConfig, PlatformLanguage };
+type SessionLocaleStatus = 'signed-out' | 'checking' | 'ready' | 'unavailable';
+type SessionLocaleState<User extends LocaleUser = LocaleUser> = {
+    status: SessionLocaleStatus;
+    /** The account verified for the stored credential, only while `ready`. */
+    user: User | null;
+    /** Revision of the organization catalog on screen; `null` while only bundled text shows. */
+    revision: string | null;
+};
+/** Pass these on to `new LocaleRuntime(options)` from envoy-ts-auth. */
+type SessionRuntimeOptions = {
+    apiBaseUrl: string;
+    application: string;
+    storage: LocaleAsyncStorage;
+    storageNamespace: string;
+    getAccessToken: () => Promise<string | null>;
+    fetch: typeof fetch;
+};
+type SessionLocaleConfig<User extends LocaleUser = LocaleUser> = Pick<OrganizationLocaleConfig, 'i18n' | 'storage' | 'getApiBaseUrl' | 'languageKey' | 'namespace' | 'pendingKeyPrefix' | 'defaultLanguage' | 'healthGate'> & {
+    application: string;
+    /** The credential as stored now. It is what a session is bound to, so it must not refresh. */
+    getStoredToken: () => Promise<string | null>;
+    /** May renew and store the credential. Used when none is stored, or the account refused it. */
+    getToken?: () => Promise<string | null>;
+    /**
+     * The account behind exactly this bearer, for example `GET /auth/me/` sent with it. Return
+     * `null` when the credential is refused; throw on a transient failure, which keeps a session
+     * already verified for the same credential.
+     */
+    loadUser: (token: string) => Promise<User | null>;
+    createRuntime: (options: SessionRuntimeOptions) => LocaleRuntimeLike;
+    /** A further check of the account against the token, such as comparing its claims. */
+    matchesToken?: (token: string, user: User) => boolean;
+    /** Runs after a session's wording is removed, to restore anything the app layered itself. */
+    onRetire?: () => void;
+};
+type SessionLocale<User extends LocaleUser = LocaleUser> = {
+    /** Verifies the stored credential's account, then applies its language and catalog. */
+    refresh: (language?: string) => Promise<EffectiveLocale | null>;
+    /** Refreshes only when the stored credential changed. For focus and cookie events. */
+    checkCredential: () => Promise<void>;
+    changeLanguage: (language: string) => Promise<void>;
+    /** Ends the session: on logout and unmount. */
+    clear: () => void;
+    getState: () => SessionLocaleState<User>;
+    subscribe: (listener: () => void) => () => void;
+};
+/**
+ * `createOrganizationLocale` bound to one stored credential. Every account or organization change
+ * retires the coordinator and its runtime, so a late answer cannot put one tenant's wording on
+ * another tenant's screen. The app wires its own events to `refresh` and `checkCredential`.
+ */
+declare function createSessionLocale<User extends LocaleUser = LocaleUser>(config: SessionLocaleConfig<User>): SessionLocale<User>;
+
+export { COMMON_NAMESPACE, PLATFORM_LANGUAGES, PLATFORM_LANGUAGE_INFO, commonResources, commonTranslations, createI18n, createOrganizationLocale, createSessionLocale, localeIdentity, normalizeLanguage };
+export type { CommonKey, CommonLanguage, CreateI18nOptions, Direction, EffectiveLocale, I18nPlugin, I18nSyncStorage, LocaleAsyncStorage, LocaleIdentity, LocaleRuntimeLike, LocaleTranslations, LocaleUser, OrganizationLocale, OrganizationLocaleConfig, PlatformLanguage, SessionLocale, SessionLocaleConfig, SessionLocaleState, SessionLocaleStatus, SessionRuntimeOptions };

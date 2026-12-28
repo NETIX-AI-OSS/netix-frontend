@@ -1,5 +1,35 @@
 # Changelog
 
+## v2.4.0, unreleased
+
+Minor release: the pieces apps copied from each other. Everything is new; no existing export,
+default or preset changed, so an upgrade alone needs no code change and adds no lint failure.
+
+- themes (added): `netix-frontend/themes` exports the 42 theme presets (`PRESET_THEMES`),
+  `createThemeRegistry(defaultTheme)`, `isThemeAppearanceSetting` and `resolveThemeAppearance`. Each
+  app keeps its own default theme. The raw files are at `netix-frontend/themes/<name>.json`.
+- payment-notice (added): `netix-frontend/payment-notice` exports `resolveNoticePresentation`,
+  `bannerMetrics`, `splitNoticeBody`, `localDateStamp` and `createDailyStamp`. Tones, copy and storage
+  keys stay in the app. When you replace your own copy, expect these where it differed:
+  - without a `presentation` block, severity follows `level` (`overdue` is `attention`;
+    `overdue_critical` and `suspended` are `critical`; anything else is `advisory`), and an admin gets
+    the daily modal from `overdue` up;
+  - a `blocking` modal is not dismissable unless the server says so;
+  - `height_scale` is clamped to 0.5 through 4, and fields of the wrong type take their default;
+  - the base padding is 12px; pass `basePaddingPx` to keep another value.
+- utils (added): `formatMinorAmount(minor, currency, { locale, source, currencyDisplay })` formats
+  integer minor units without rounding. It returns `null` for an unknown currency, an unsafe integer,
+  or a `source` other than `stripe` and `manual`.
+- i18n (added): `createSessionLocale` binds `createOrganizationLocale` to one stored credential. The
+  app passes `getStoredToken`, `loadUser` and `createRuntime`, and calls `refresh`,
+  `checkCredential`, `changeLanguage` and `clear` from its own events. Runtime caches move to the
+  `<application>:locale:v2` namespace; queued language choices keep their address.
+- presets (added): `netix-frontend/presets/eslint-design-system` is an opt-in guardrail for
+  `components/ui`: raw colors, app imports and a missing focus style. It replaces
+  `scripts/check-design-system.mjs` where that script checks only `components/ui`. It also reports
+  `rgba()`, `hsla()` and `lab()`-family colors and `@/hooks` imports, which some copies let through,
+  and it ignores comments.
+
 ## v2.3.0, 2026-12-27
 
 Minor release: race-safe organization locale, logout that revokes the server session, seven platform

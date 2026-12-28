@@ -532,4 +532,249 @@ var PLATFORM_LANGUAGE_INFO = {
   ru: { nativeName: "\u0420\u0443\u0441\u0441\u043A\u0438\u0439", direction: "ltr" }
 };
 
-export { COMMON_NAMESPACE, PLATFORM_LANGUAGES, PLATFORM_LANGUAGE_INFO, commonResources, commonTranslations, createI18n, createOrganizationLocale, localeIdentity, normalizeLanguage };
+// src/i18n/session-locale.ts
+var RUNTIME_PENDING_PREFIX = "envoy-ts-auth:locale:v1:pending:";
+function createSessionLocale(config) {
+  const { i18n, storage, application, languageKey = "language" } = config;
+  const storageNamespace = `${application}:locale:v2`;
+  const runtimeKey = (key) => {
+    const scoped = `${storageNamespace}:pending:`;
+    return key.startsWith(scoped) ? RUNTIME_PENDING_PREFIX + key.slice(scoped.length) : key;
+  };
+  const runtimeStorage = {
+    getItem: (key) => storage.getItem(runtimeKey(key)),
+    setItem: (key, value) => storage.setItem(runtimeKey(key), value),
+    removeItem: (key) => storage.removeItem(runtimeKey(key))
+  };
+  let session = null;
+  let observed;
+  let latestRefresh = 0;
+  let latestChoice = 0;
+  let selecting = null;
+  let state = { status: "signed-out", user: null, revision: null };
+  const listeners = /* @__PURE__ */ new Set();
+  function publish(next) {
+    if (next.status === state.status && next.user === state.user && next.revision === state.revision) {
+      return;
+    }
+    state = next;
+    listeners.forEach((listener) => listener());
+  }
+  function retire(status) {
+    const previous = session;
+    session = null;
+    observed = void 0;
+    if (previous) {
+      previous.locale.clearActiveIdentity();
+      config.onRetire?.();
+    }
+    publish({ status, user: null, revision: null });
+  }
+  async function storedToken() {
+    try {
+      return await config.getStoredToken();
+    } catch {
+      return null;
+    }
+  }
+  const statusFor = (token) => token ? "checking" : "signed-out";
+  async function owns(owner) {
+    if (session !== owner) return false;
+    const token = await storedToken();
+    if (session !== owner) return false;
+    if (token === owner.token) return true;
+    retire(statusFor(token));
+    return false;
+  }
+  function createRuntime(apiBaseUrl, owner) {
+    async function requireOwner() {
+      if (await owns(owner)) return;
+      const error = new Error("The locale session changed.");
+      error.name = "AbortError";
+      throw error;
+    }
+    const runtime = config.createRuntime({
+      apiBaseUrl,
+      application,
+      storage: runtimeStorage,
+      storageNamespace,
+      getAccessToken: async () => {
+        if (!await owns(owner)) return null;
+        if (!config.getToken) return owner.token;
+        const token = await config.getToken();
+        return token === owner.token && await owns(owner) ? token : null;
+      },
+      fetch: async (input, init) => {
+        await requireOwner();
+        const response = await globalThis.fetch(input, init);
+        await requireOwner();
+        return response;
+      }
+    });
+    return {
+      checkHealth: runtime.checkHealth?.bind(runtime),
+      setActiveIdentity: (identity) => runtime.setActiveIdentity(identity),
+      setPreferredLanguage: (identity, language) => runtime.setPreferredLanguage(identity, language),
+      reconcilePendingLanguage: (identity) => runtime.reconcilePendingLanguage(identity),
+      hydrate: async (identity, language) => {
+        const cached = await runtime.hydrate(identity, language);
+        return await owns(owner) ? cached : null;
+      },
+      refreshEffective: async (identity, language) => {
+        const result = await runtime.refreshEffective(identity, language);
+        await requireOwner();
+        return result;
+      }
+    };
+  }
+  function createSession(token, user) {
+    const next = {
+      token,
+      user,
+      activated: false,
+      locale: createOrganizationLocale({
+        i18n,
+        storage,
+        languageKey,
+        namespace: config.namespace,
+        pendingKeyPrefix: config.pendingKeyPrefix,
+        defaultLanguage: config.defaultLanguage,
+        healthGate: config.healthGate,
+        getApiBaseUrl: config.getApiBaseUrl,
+        createRuntime: (apiBaseUrl) => createRuntime(apiBaseUrl, next)
+      })
+    };
+    return next;
+  }
+  function matches(token, user) {
+    return localeIdentity(user) !== null && (config.matchesToken?.(token, user) ?? true);
+  }
+  function sameAccount(left, right) {
+    const a = localeIdentity(left);
+    const b = localeIdentity(right);
+    return String(a?.userId) === String(b?.userId) && String(a?.organizationId) === String(b?.organizationId);
+  }
+  async function verify(current, retried = false) {
+    let token = await storedToken();
+    if (!current()) return null;
+    if (session && session.token !== token) retire(statusFor(token));
+    const again = () => {
+      if (!retried) return verify(current, true);
+      retire("unavailable");
+      return null;
+    };
+    try {
+      if (!token && config.getToken) {
+        await config.getToken();
+        token = await storedToken();
+        if (!current()) return null;
+      }
+      if (!token) {
+        retire("signed-out");
+        observed = null;
+        return null;
+      }
+      observed = token;
+      if (!session) publish({ status: "checking", user: null, revision: null });
+      const user = await config.loadUser(token);
+      const stored = await storedToken();
+      if (!current()) return null;
+      if (stored !== token) return again();
+      if (!user || !matches(token, user)) {
+        if (!user && config.getToken) {
+          const renewed = await config.getToken();
+          const next = await storedToken();
+          if (!current()) return null;
+          if (renewed && renewed !== token && renewed === next) return again();
+        }
+        retire("unavailable");
+        observed = token;
+        return null;
+      }
+      if (session?.token === token && sameAccount(session.user, user)) {
+        session.user = user;
+        publish({ ...state, status: "ready", user });
+        return session;
+      }
+      retire("checking");
+      observed = token;
+      session = createSession(token, user);
+      publish({ status: "ready", user, revision: null });
+      return session;
+    } catch {
+      if (!current()) return null;
+      if (session && session.token === token) return session;
+      retire("unavailable");
+      return null;
+    }
+  }
+  async function apply(owner, language, current) {
+    if (!await owns(owner) || session !== owner || !current()) return null;
+    try {
+      owner.activated = true;
+      const locale = await owner.locale.refreshOrganizationLocale(owner.user, language);
+      if (!locale || !await owns(owner) || session !== owner || !current()) return null;
+      publish({ ...state, revision: locale.revision });
+      return locale;
+    } catch {
+      return null;
+    }
+  }
+  async function refresh(language) {
+    const request = ++latestRefresh;
+    const current = () => request === latestRefresh;
+    const token = await storedToken();
+    if (!current()) return null;
+    if (session && session.token !== token) retire(statusFor(token));
+    if (selecting && selecting.session === session) await selecting.done.catch(() => void 0);
+    if (!current()) return null;
+    const owner = await verify(current);
+    return owner ? apply(owner, language, current) : null;
+  }
+  async function changeLanguage(language) {
+    const choice = ++latestChoice;
+    const current = () => choice === latestChoice;
+    const token = await storedToken();
+    if (!current()) return;
+    const owner = session && session.token === token ? session : await verify(current);
+    if (!current()) return;
+    if (!owner) {
+      await storage.setItem(languageKey, language);
+      if (current()) await i18n.changeLanguage(language);
+      return;
+    }
+    const save = async () => {
+      if (!owner.activated) await apply(owner, language, current);
+      if (!await owns(owner) || session !== owner || !current()) return;
+      await owner.locale.changeOrganizationLanguage(language);
+    };
+    const pending = { session: owner, done: save() };
+    selecting = pending;
+    try {
+      await pending.done;
+    } finally {
+      if (selecting === pending) selecting = null;
+    }
+  }
+  return {
+    refresh,
+    changeLanguage,
+    async checkCredential() {
+      const token = await storedToken();
+      if (token !== observed) await refresh();
+    },
+    clear() {
+      latestRefresh += 1;
+      latestChoice += 1;
+      selecting = null;
+      retire("signed-out");
+    },
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    }
+  };
+}
+
+export { COMMON_NAMESPACE, PLATFORM_LANGUAGES, PLATFORM_LANGUAGE_INFO, commonResources, commonTranslations, createI18n, createOrganizationLocale, createSessionLocale, localeIdentity, normalizeLanguage };
