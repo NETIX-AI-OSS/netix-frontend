@@ -25,6 +25,7 @@ export default defineConfig([
       hooks: 'src/hooks/index.ts',
       'hooks/permissions': 'src/hooks/permissions.ts',
       utils: 'src/utils/index.ts',
+      'payment-notice': 'src/payment-notice/index.ts',
       i18n: 'src/i18n/index.ts',
       tokens: 'src/tokens/index.ts',
     },
