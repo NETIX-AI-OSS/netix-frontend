@@ -71,7 +71,8 @@ export function formatMinorAmount(
   const scale = 10 ** storedDigits
   const remainder = Math.abs(minor) % scale
   if (storedDigits > digits && remainder !== 0) return null
-  const whole = (minor - (minor < 0 ? -remainder : remainder)) / scale
+  // `|| 0` turns a -0 input into 0.
+  const whole = (minor - (minor < 0 ? -remainder : remainder)) / scale || 0
 
   const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',

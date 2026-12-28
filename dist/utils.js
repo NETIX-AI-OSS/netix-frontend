@@ -3726,7 +3726,7 @@ function formatMinorAmount(minor, currency, { locale = "en", source, currencyDis
   const scale = 10 ** storedDigits;
   const remainder = Math.abs(minor) % scale;
   if (storedDigits > digits && remainder !== 0) return null;
-  const whole = (minor - (minor < 0 ? -remainder : remainder)) / scale;
+  const whole = (minor - (minor < 0 ? -remainder : remainder)) / scale || 0;
   const formatter = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: code,

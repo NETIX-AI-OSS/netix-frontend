@@ -61,6 +61,7 @@ describe('netix-frontend/presets/eslint-design-system', () => {
 
   it.each([
     "import { a } from '@/client/gen/user'",
+    "import a from '@/client'",
     "import a from 'client/http'",
     "import a from '@/pages/home'",
     "import a from 'hooks/useMe'",

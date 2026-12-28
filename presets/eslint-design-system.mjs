@@ -6,7 +6,7 @@ const RAW_COLOR =
   /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|(?<![a-zA-Z0-9-])(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/
 
 const APP_IMPORT =
-  /^(?:(?:@\/)?(?:client|pages|hooks|conf)\/|(?:@\/)?components\/(?!ui)|netix-frontend\/(?:ui|tokens|auth|client))/
+  /^(?:@\/(?:client|pages|hooks|conf)(?:\/|$)|(?:client|pages|hooks|conf)\/|(?:@\/)?components\/(?!ui)|netix-frontend\/(?:ui|tokens|auth|client))/
 
 /** Primitives that take keyboard focus themselves. */
 const FOCUS_REQUIRED = new Set(

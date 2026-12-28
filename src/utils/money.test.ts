@@ -60,6 +60,11 @@ describe('formatMinorAmount', () => {
     expect(plain(formatMinorAmount(1234, 'KWD', { ...code, source: 'manual' }))).toBe('KWD 1.234')
   })
 
+  it('shows a negative zero as zero', () => {
+    expect(plain(formatMinorAmount(-0, 'JPY', code))).toBe('JPY 0')
+    expect(plain(formatMinorAmount(-0, 'USD', code))).toBe('USD 0.00')
+  })
+
   it('refuses a source whose units it does not know', () => {
     expect(formatMinorAmount(100, 'USD', { source: 'paypal' })).toBeNull()
   })

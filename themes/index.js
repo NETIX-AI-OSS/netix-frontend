@@ -1,3 +1,6 @@
+// The preset palettes come from tweakcn (https://github.com/jnsahaj/tweakcn, Apache-2.0), exported as
+// shadcn registry items.
+//
 // The theme presets shared by the NETIX apps. Plain JSON and plain ESM on purpose: nothing here
 // goes through the build, so dist/ carries no second copy. Each app keeps its own default theme.
 import amber_minimal from './amber-minimal.json' with { type: 'json' }
