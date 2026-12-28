@@ -759,6 +759,11 @@ type SessionLocale<User extends LocaleUser = LocaleUser> = {
     refresh: (language?: string) => Promise<EffectiveLocale | null>;
     /** Refreshes only when the stored credential changed. For focus and cookie events. */
     checkCredential: () => Promise<void>;
+    /**
+     * For the event that the account moved to another organization, which can keep its credential.
+     * Takes the current wording down at once, then refreshes; an outage cannot keep it up.
+     */
+    organizationChanged: () => Promise<EffectiveLocale | null>;
     changeLanguage: (language: string) => Promise<void>;
     /** Ends the session: on logout and unmount. */
     clear: () => void;

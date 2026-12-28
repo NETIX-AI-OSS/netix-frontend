@@ -102,7 +102,8 @@ describe('createSessionLocale', () => {
     const { locale, site } = await setup()
     const seen = vi.fn()
     const unsubscribe = locale.subscribe(seen)
-    expect(locale.getState()).toEqual({ status: 'signed-out', user: null, revision: null })
+    // Not 'signed-out': an app may send a signed-out visitor to the login page.
+    expect(locale.getState()).toEqual({ status: 'checking', user: null, revision: null })
 
     await expect(locale.refresh()).resolves.toMatchObject({ revision: 'rev-10-en' })
 
@@ -142,19 +143,21 @@ describe('createSessionLocale', () => {
     expect(locale.getState()).toMatchObject({ user: bob, revision: 'rev-20-en' })
   })
 
-  it('drops a response when the credential changed with no event', async () => {
-    const { locale, site, credential, gate } = await setup()
+  it('drops a response when the credential changed with no event, and follows the new one', async () => {
+    const { locale, site, credential, gate, i18n } = await setup()
     const slow = deferred()
     gate.effective = slow.promise
     const first = locale.refresh()
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
 
+    const change = vi.spyOn(i18n, 'addResourceBundle')
     credential.value = 'token-b'
     slow.resolve()
-    await expect(first).resolves.toBeNull()
+    await expect(first).resolves.toMatchObject({ revision: 'rev-20-en' })
 
-    expect(site()).toBe('Site')
-    expect(locale.getState()).toEqual({ status: 'checking', user: null, revision: null })
+    expect(site()).toBe('Beta plant en')
+    expect(JSON.stringify(change.mock.calls)).not.toContain('Alpha')
+    expect(locale.getState()).toMatchObject({ status: 'ready', user: bob, revision: 'rev-20-en' })
   })
 
   it('takes the old wording down before the next account is verified', async () => {
@@ -646,5 +649,145 @@ describe('createSessionLocale', () => {
     expect(refreshed).toBe(false)
     gates[1]!.resolve(true)
     await Promise.all([second, refresh])
+  })
+
+  it('recovers when the SDK renews the credential while the catalog is fetched', async () => {
+    const context = await setup({ getToken: async () => (context.credential.value = 'token-a2') })
+    await expect(context.locale.refresh()).resolves.toMatchObject({ revision: 'rev-10-en' })
+    expect(context.site()).toBe('Alpha site en')
+    expect(context.locale.getState().status).toBe('ready')
+  })
+
+  it('gives up after one more look when the credential is gone', async () => {
+    const context = await setup({
+      runtime: () => ({
+        hydrate: async () => {
+          context.credential.value = null
+          return null
+        },
+      }),
+    })
+    await expect(context.locale.refresh()).resolves.toBeNull()
+    expect(context.locale.getState().status).toBe('signed-out')
+  })
+
+  it('keeps a queued choice when the credential is renewed while it is saved', async () => {
+    const context = await setup({
+      runtime: () => ({
+        setPreferredLanguage: async () => {
+          context.credential.value = 'token-a2'
+          return false
+        },
+      }),
+    })
+    await context.locale.refresh()
+    await context.locale.changeLanguage('ar')
+    expect(context.site()).toBe('Alpha site ar')
+    expect(context.locale.getState().status).toBe('ready')
+  })
+
+  it('does not carry a choice over to another account', async () => {
+    const context = await setup({
+      runtime: () => ({
+        setPreferredLanguage: async () => {
+          context.credential.value = 'token-b'
+          return false
+        },
+      }),
+    })
+    context.loadUser.mockImplementation(async (bearer) =>
+      bearer === 'token-b' ? { ...bob, preferred_language: 'en' } : alice,
+    )
+    await context.locale.refresh()
+    await context.locale.changeLanguage('ar')
+    expect(context.site()).toBe('Beta plant en')
+    expect(context.saved).toEqual([])
+  })
+
+  it('does not return to the old language when a choice overtakes a refresh', async () => {
+    const { locale, loadUser, i18n, saved } = await setup()
+    const english = { ...alice, preferred_language: 'en' }
+    loadUser.mockResolvedValue(english)
+    await locale.refresh()
+    const slow = deferred<User>()
+    loadUser.mockReturnValueOnce(slow.promise)
+    const refresh = locale.refresh()
+    await vi.waitFor(() => expect(loadUser).toHaveBeenCalledTimes(2))
+    await locale.changeLanguage('ar')
+    slow.resolve(english)
+    await expect(refresh).resolves.toBeNull()
+    expect(saved).toEqual(['1:ar'])
+    expect(i18n.language).toBe('ar')
+  })
+
+  it('waits for a choice that started during the account lookup', async () => {
+    const done = deferred<boolean>()
+    const setPreferredLanguage = vi.fn(() => done.promise)
+    const { locale, loadUser, i18n } = await setup({ runtime: () => ({ setPreferredLanguage }) })
+    await locale.refresh()
+    const slow = deferred<User>()
+    loadUser.mockReturnValueOnce(slow.promise)
+    const refresh = locale.refresh()
+    await vi.waitFor(() => expect(loadUser).toHaveBeenCalledTimes(2))
+    const choice = locale.changeLanguage('ar')
+    await vi.waitFor(() => expect(setPreferredLanguage).toHaveBeenCalled())
+    slow.resolve({ ...alice, preferred_language: 'en' })
+    done.resolve(true)
+    await Promise.all([refresh, choice])
+    expect(i18n.language).toBe('ar')
+  })
+
+  it('keeps the chosen language through a later outage of the account lookup', async () => {
+    const { locale, loadUser, i18n } = await setup()
+    loadUser.mockResolvedValueOnce({ ...alice, preferred_language: 'en' })
+    await locale.refresh()
+    await locale.changeLanguage('ar')
+    loadUser.mockRejectedValueOnce(new Error('offline'))
+    await locale.refresh()
+    expect(i18n.language).toBe('ar')
+  })
+
+  it('applies the catalog itself when the choice made meanwhile could not', async () => {
+    const { locale, loadUser, site } = await setup()
+    const slow = deferred<User>()
+    loadUser.mockReturnValueOnce(slow.promise)
+    const refresh = locale.refresh()
+    await vi.waitFor(() => expect(loadUser).toHaveBeenCalledTimes(1))
+    loadUser.mockRejectedValueOnce(new Error('offline'))
+    await locale.changeLanguage('ar')
+    slow.resolve(alice)
+    await refresh
+    expect(site()).toBe('Alpha site ar')
+  })
+
+  it('ignores an account answer older than the one in use', async () => {
+    const { locale, loadUser, site } = await setup()
+    const older = deferred<User>()
+    loadUser.mockReturnValueOnce(older.promise)
+    const refresh = locale.refresh()
+    await vi.waitFor(() => expect(loadUser).toHaveBeenCalledTimes(1))
+    // The same credential now belongs to another organization.
+    loadUser.mockResolvedValueOnce({ user_id: 1, organization_id: 20 })
+    await locale.changeLanguage('en')
+    expect(site()).toBe('Beta plant en')
+    older.resolve(alice)
+    await refresh
+    expect(site()).toBe('Beta plant en')
+    expect(locale.getState().user).toMatchObject({ organization_id: 20 })
+  })
+
+  it('takes the wording down when the organization changes under the same credential', async () => {
+    const { locale, loadUser, site } = await setup()
+    await locale.refresh()
+    loadUser.mockRejectedValueOnce(new Error('offline'))
+    const offline = locale.organizationChanged()
+    expect(site()).toBe('Site')
+    await expect(offline).resolves.toBeNull()
+    expect(site()).toBe('Site')
+    expect(locale.getState().status).toBe('unavailable')
+
+    loadUser.mockResolvedValueOnce({ user_id: 1, organization_id: 20 })
+    await locale.organizationChanged()
+    expect(site()).toBe('Beta plant en')
   })
 })

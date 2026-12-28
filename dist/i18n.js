@@ -550,8 +550,10 @@ function createSessionLocale(config) {
   let observed;
   let latestRefresh = 0;
   let latestChoice = 0;
+  let lookups = 0;
+  let answeredLookup = 0;
   let selecting = null;
-  let state = { status: "signed-out", user: null, revision: null };
+  let state = { status: "checking", user: null, revision: null };
   const listeners = /* @__PURE__ */ new Set();
   function publish(next) {
     if (next.status === state.status && next.user === state.user && next.revision === state.revision) {
@@ -676,10 +678,13 @@ function createSessionLocale(config) {
       }
       observed = token;
       if (!session) publish({ status: "checking", user: null, revision: null });
+      const lookup = ++lookups;
       const user = await config.loadUser(token);
       const stored = await storedToken();
       if (!current()) return null;
       if (stored !== token) return again();
+      if (lookup < answeredLookup) return session;
+      answeredLookup = lookup;
       if (!user || !matches(token, user)) {
         if (!user && config.getToken) {
           const renewed = await config.getToken();
@@ -717,8 +722,12 @@ function createSessionLocale(config) {
       publish({ ...state, revision: locale.revision });
       return locale;
     } catch {
+      await owns(owner);
       return null;
     }
+  }
+  async function savedChoice() {
+    if (selecting && selecting.session === session) await selecting.done.catch(() => void 0);
   }
   async function refresh(language) {
     const request = ++latestRefresh;
@@ -726,10 +735,19 @@ function createSessionLocale(config) {
     const token = await storedToken();
     if (!current()) return null;
     if (session && session.token !== token) retire(statusFor(token));
-    if (selecting && selecting.session === session) await selecting.done.catch(() => void 0);
+    await savedChoice();
     if (!current()) return null;
+    const choice = latestChoice;
     const owner = await verify(current);
-    return owner ? apply(owner, language, current) : null;
+    if (!owner || !current()) return null;
+    if (choice !== latestChoice) {
+      await savedChoice();
+      if (owner.activated) return null;
+    }
+    const locale = await apply(owner, language, current);
+    if (locale || session || !current()) return locale;
+    const next = await verify(current);
+    return next ? apply(next, language, current) : null;
   }
   async function changeLanguage(language) {
     const choice = ++latestChoice;
@@ -747,6 +765,10 @@ function createSessionLocale(config) {
       if (!owner.activated) await apply(owner, language, current);
       if (!await owns(owner) || session !== owner || !current()) return;
       await owner.locale.changeOrganizationLanguage(language);
+      if (await owns(owner) && current()) {
+        owner.user = { ...owner.user, preferred_language: language };
+        publish({ ...state, user: owner.user });
+      }
     };
     const pending = { session: owner, done: save() };
     selecting = pending;
@@ -755,6 +777,7 @@ function createSessionLocale(config) {
     } finally {
       if (selecting === pending) selecting = null;
     }
+    if (!session && current()) await refresh();
   }
   return {
     refresh,
@@ -762,6 +785,12 @@ function createSessionLocale(config) {
     async checkCredential() {
       const token = await storedToken();
       if (token !== observed) await refresh();
+    },
+    organizationChanged() {
+      latestChoice += 1;
+      selecting = null;
+      retire("checking");
+      return refresh();
     },
     clear() {
       latestRefresh += 1;

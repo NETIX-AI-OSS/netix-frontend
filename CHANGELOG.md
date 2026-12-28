@@ -7,7 +7,8 @@ default or preset changed, so an upgrade alone needs no code change and adds no 
 
 - themes (added): `netix-frontend/themes` exports the 42 theme presets (`PRESET_THEMES`),
   `createThemeRegistry(defaultTheme)`, `isThemeAppearanceSetting` and `resolveThemeAppearance`. Each
-  app keeps its own default theme. The raw files are at `netix-frontend/themes/<name>.json`.
+  app keeps its own default theme. The raw files are at `netix-frontend/themes/<name>.json`. The
+  palettes come from [tweakcn](https://github.com/jnsahaj/tweakcn) (Apache-2.0).
 - payment-notice (added): `netix-frontend/payment-notice` exports `resolveNoticePresentation`,
   `bannerMetrics`, `splitNoticeBody`, `localDateStamp` and `createDailyStamp`. Tones, copy and storage
   keys stay in the app. When you replace your own copy, expect these where it differed:
@@ -22,7 +23,7 @@ default or preset changed, so an upgrade alone needs no code change and adds no 
   or a `source` other than `stripe` and `manual`.
 - i18n (added): `createSessionLocale` binds `createOrganizationLocale` to one stored credential. The
   app passes `getStoredToken`, `loadUser` and `createRuntime`, and calls `refresh`,
-  `checkCredential`, `changeLanguage` and `clear` from its own events. Runtime caches move to the
+  `checkCredential`, `organizationChanged`, `changeLanguage` and `clear` from its own events. Runtime caches move to the
   `<application>:locale:v2` namespace; queued language choices keep their address.
 - presets (added): `netix-frontend/presets/eslint-design-system` is an opt-in guardrail for
   `components/ui`: raw colors, app imports and a missing focus style. It replaces

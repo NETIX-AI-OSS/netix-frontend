@@ -63,6 +63,11 @@ export type SessionLocale<User extends LocaleUser = LocaleUser> = {
   refresh: (language?: string) => Promise<EffectiveLocale | null>
   /** Refreshes only when the stored credential changed. For focus and cookie events. */
   checkCredential: () => Promise<void>
+  /**
+   * For the event that the account moved to another organization, which can keep its credential.
+   * Takes the current wording down at once, then refreshes; an outage cannot keep it up.
+   */
+  organizationChanged: () => Promise<EffectiveLocale | null>
   changeLanguage: (language: string) => Promise<void>
   /** Ends the session: on logout and unmount. */
   clear: () => void
@@ -107,8 +112,11 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
   let observed: string | null | undefined
   let latestRefresh = 0
   let latestChoice = 0
+  let lookups = 0
+  /** The newest account lookup whose answer was used; an older one that arrives later is not. */
+  let answeredLookup = 0
   let selecting: { session: Session<User>; done: Promise<void> } | null = null
-  let state: SessionLocaleState<User> = { status: 'signed-out', user: null, revision: null }
+  let state: SessionLocaleState<User> = { status: 'checking', user: null, revision: null }
   const listeners = new Set<() => void>()
 
   function publish(next: SessionLocaleState<User>): void {
@@ -238,7 +246,7 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
     if (!current()) return null
     if (session && session.token !== token) retire(statusFor(token))
 
-    /** The credential or account moved while we looked: look once more, then give up. */
+    /** The credential moved while we looked: look once more, then give up. */
     const again = () => {
       if (!retried) return verify(current, true)
       retire('unavailable')
@@ -259,10 +267,13 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
       observed = token
       if (!session) publish({ status: 'checking', user: null, revision: null })
 
+      const lookup = ++lookups
       const user = await config.loadUser(token)
       const stored = await storedToken()
       if (!current()) return null
       if (stored !== token) return again()
+      if (lookup < answeredLookup) return session
+      answeredLookup = lookup
 
       if (!user || !matches(token, user)) {
         if (!user && config.getToken) {
@@ -288,7 +299,8 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
       return session
     } catch {
       if (!current()) return null
-      // The same credential was verified before; an outage does not change whose it is.
+      // The same credential was verified before, or meanwhile by another lookup; an outage does
+      // not change whose it is.
       if (session && session.token === token) return session
       retire('unavailable')
       return null
@@ -308,9 +320,16 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
       publish({ ...state, revision: locale.revision })
       return locale
     } catch {
-      // The bundled text of the chosen language is already on screen.
+      // The bundled text of the chosen language is already on screen. The runtime also fails when
+      // the SDK renewed the credential under it, which ends this session.
+      await owns(owner)
       return null
     }
+  }
+
+  /** Settles once a language choice of the current session, if one is being saved, is done. */
+  async function savedChoice(): Promise<void> {
+    if (selecting && selecting.session === session) await selecting.done.catch(() => undefined)
   }
 
   async function refresh(language?: string): Promise<EffectiveLocale | null> {
@@ -320,10 +339,22 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
     if (!current()) return null
     if (session && session.token !== token) retire(statusFor(token))
     // Refreshing now would cancel a language choice that is still being saved.
-    if (selecting && selecting.session === session) await selecting.done.catch(() => undefined)
+    await savedChoice()
     if (!current()) return null
+    const choice = latestChoice
     const owner = await verify(current)
-    return owner ? apply(owner, language, current) : null
+    if (!owner || !current()) return null
+    if (choice !== latestChoice) {
+      // The user chose a language meanwhile. That choice applies the catalog itself, and the
+      // account just read may still carry the language from before it.
+      await savedChoice()
+      if (owner.activated) return null
+    }
+    const locale = await apply(owner, language, current)
+    if (locale || session || !current()) return locale
+    // The credential was renewed or replaced on the way: once more with the stored one.
+    const next = await verify(current)
+    return next ? apply(next, language, current) : null
   }
 
   async function changeLanguage(language: string): Promise<void> {
@@ -342,6 +373,11 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
       if (!owner.activated) await apply(owner, language, current)
       if (!(await owns(owner)) || session !== owner || !current()) return
       await owner.locale.changeOrganizationLanguage(language)
+      // The account now prefers this language; a later refresh must not return to the old one.
+      if ((await owns(owner)) && current()) {
+        owner.user = { ...owner.user, preferred_language: language }
+        publish({ ...state, user: owner.user })
+      }
     }
     const pending = { session: owner, done: save() }
     selecting = pending
@@ -350,6 +386,9 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
     } finally {
       if (selecting === pending) selecting = null
     }
+    // Retired while saving. The queued choice belongs to its account, so a renewed credential of
+    // the same account picks it up and another account does not.
+    if (!session && current()) await refresh()
   }
 
   return {
@@ -358,6 +397,12 @@ export function createSessionLocale<User extends LocaleUser = LocaleUser>(
     async checkCredential() {
       const token = await storedToken()
       if (token !== observed) await refresh()
+    },
+    organizationChanged() {
+      latestChoice += 1
+      selecting = null
+      retire('checking')
+      return refresh()
     },
     clear() {
       latestRefresh += 1
