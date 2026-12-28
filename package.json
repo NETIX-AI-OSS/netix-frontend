@@ -169,6 +169,7 @@
     "./services.json": "./services.json",
     "./presets/eslint": "./presets/eslint.mjs",
     "./presets/eslint-strict": "./presets/eslint-strict.mjs",
+    "./presets/eslint-design-system": "./presets/eslint-design-system.mjs",
     "./presets/tsconfig": "./presets/tsconfig.json",
     "./presets/prettier": "./presets/prettier.json",
     "./presets/*": "./presets/*"
