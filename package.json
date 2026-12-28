@@ -19,6 +19,7 @@
   "files": [
     "dist",
     "presets",
+    "themes",
     "services.json"
   ],
   "sideEffects": [
@@ -146,6 +147,11 @@
       }
     },
     "./fonts/*": "./dist/fonts/*",
+    "./themes": {
+      "types": "./themes/index.d.ts",
+      "default": "./themes/index.js"
+    },
+    "./themes/*.json": "./themes/*.json",
     "./services.json": "./services.json",
     "./presets/eslint": "./presets/eslint.mjs",
     "./presets/eslint-strict": "./presets/eslint-strict.mjs",
