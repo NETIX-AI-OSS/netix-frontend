@@ -116,6 +116,20 @@
         "default": "./dist/i18n.cjs"
       }
     },
+    "./payment-notice": {
+      "react-native": {
+        "types": "./dist/payment-notice.d.cts",
+        "default": "./dist/payment-notice.cjs"
+      },
+      "import": {
+        "types": "./dist/payment-notice.d.ts",
+        "default": "./dist/payment-notice.js"
+      },
+      "require": {
+        "types": "./dist/payment-notice.d.cts",
+        "default": "./dist/payment-notice.cjs"
+      }
+    },
     "./utils/dom": {
       "import": {
         "types": "./dist/utils/dom.d.ts",
