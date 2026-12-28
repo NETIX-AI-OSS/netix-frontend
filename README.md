@@ -7,7 +7,7 @@ One rule organises everything: **shared logic is imported; visual source is copi
 ## Install
 
 ```json
-"netix-frontend": "github:NETIX-AI-OSS/netix-frontend#v2.3.0"
+"netix-frontend": "github:NETIX-AI-OSS/netix-frontend#v2.4.0"
 ```
 
 Immutable git tags, `dist/` committed, no build step on install, no npm registry. Only `react` is a required peer; everything else is optional and per-entry.

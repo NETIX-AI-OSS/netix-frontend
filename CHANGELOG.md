@@ -1,14 +1,17 @@
 # Changelog
 
-## v2.4.0, unreleased
+## v2.4.0, 2026-12-28
 
 Minor release: the pieces apps copied from each other. Everything is new; no existing export,
 default or preset changed, so an upgrade alone needs no code change and adds no lint failure.
 
+- CLI: `LIB_REF` → `v2.4.0` so `netix init` scaffolds new apps on this release. `REGISTRY_REF` stays at
+  `v2.3.0` because `r/` did not change.
 - themes (added): `netix-frontend/themes` exports the 42 theme presets (`PRESET_THEMES`),
   `createThemeRegistry(defaultTheme)`, `isThemeAppearanceSetting` and `resolveThemeAppearance`. Each
   app keeps its own default theme. The raw files are at `netix-frontend/themes/<name>.json`. The
-  palettes come from [tweakcn](https://github.com/jnsahaj/tweakcn) (Apache-2.0).
+  palettes come from [tweakcn](https://github.com/jnsahaj/tweakcn) (Apache-2.0); the licence text is in
+  `themes/LICENSE`.
 - payment-notice (added): `netix-frontend/payment-notice` exports `resolveNoticePresentation`,
   `bannerMetrics`, `splitNoticeBody`, `localDateStamp` and `createDailyStamp`. Tones, copy and storage
   keys stay in the app. When you replace your own copy, expect these where it differed:
