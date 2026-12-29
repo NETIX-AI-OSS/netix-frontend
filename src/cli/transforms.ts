@@ -116,8 +116,6 @@ export function deployRenames(options: ScaffoldOptions): Record<string, string> 
   return {
     'app-ui-deployment.yaml': `${options.name}-deployment.yaml`,
     'app-ui-ingress-httproute.yaml': `${options.name}-ingress-httproute.yaml`,
-    // Only older template refs still ship the retired ingress-nginx manifest.
-    'app-ui-ingress.yaml': `${options.name}-ingress.yaml`,
   }
 }
 
