@@ -67,6 +67,15 @@ describe('netix-frontend/presets/eslint', () => {
     expect(messages).toEqual([])
   })
 
+  it('fails on unused variables but allows an underscore prefix', async () => {
+    const code = ['export function demo(_ignored: number) {', '  const unused = 1', '}'].join('\n')
+
+    for (const linter of [baseEslint, strictEslint]) {
+      const messages = await lint(linter, code)
+      expect(messages).toEqual([{ ruleId: '@typescript-eslint/no-unused-vars', severity: 2 }])
+    }
+  })
+
   it('keeps eslint-strict linting JavaScript files as well as TypeScript files', async () => {
     const jsCode = [
       "import { readFileSync } from 'node:fs'",
