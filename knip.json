@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/tokens/theme-init.js",
+    "presets/*.mjs",
+    "scripts/*.mjs",
+    "registry/netix/ui/*.tsx",
+    "registry/netix/components/**/*.tsx"
+  ],
+  "project": ["src/**/*.{ts,tsx,js}", "registry/**/*.{ts,tsx}", "scripts/*.mjs", "tests/**/*.ts"],
+  "ignore": ["tests/fixtures/**", "registry/_fixtures/**"],
+  "ignoreExportsUsedInFile": true,
+  "rules": {
+    "duplicates": "off"
+  }
+}

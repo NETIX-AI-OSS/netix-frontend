@@ -26,6 +26,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm knip
       - run: pnpm test:coverage
       - run: pnpm build
       - run: pnpm registry:build

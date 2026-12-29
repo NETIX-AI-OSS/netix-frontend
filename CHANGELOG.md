@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- presets (changed): `netix-frontend/presets/eslint` now also reports explicit `any`, `@ts-ignore` and
+  `@ts-expect-error` without a description, empty `catch` blocks, `console` calls other than `warn` and
+  `error`, and `==` or `!=` except against `null`. Unused variables are still errors, and a name that
+  starts with `_` is now allowed. An app that spreads this preset must fix or suppress these when it
+  upgrades.
+- presets (changed): the preset uses top-level `await`, so load it with `import`; `require()` fails.
+- registry (changed): `field` compares with `===`. Re-add it with `shadcn add @netix/field`, or the new
+  preset reports its old line.
+
 ## v2.4.0, 2026-12-28
 
 Minor release: the pieces apps copied from each other. Everything is new; no existing export,
