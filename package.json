@@ -179,7 +179,6 @@
     "gen:tokens:check": "node scripts/gen-tokens.mjs --check",
     "build:js": "tsup",
     "build": "rm -rf dist && pnpm gen:tokens && pnpm build:js",
-    "prepublishOnly": "pnpm run build",
     "registry:build": "shadcn build registry.json --output r",
     "sync:template": "node scripts/sync-template-components.mjs",
     "sync:template:check": "node scripts/sync-template-components.mjs --check",

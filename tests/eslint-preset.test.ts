@@ -8,14 +8,20 @@ import strict from '../presets/eslint-strict.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-const eslint = new ESLint({
+const baseEslint = new ESLint({
   cwd: root,
   overrideConfigFile: true,
   overrideConfig: base,
 })
 
-async function lint(code: string, filePath = 'src/example.ts') {
-  const [result] = await eslint.lintText(code, { filePath })
+const strictEslint = new ESLint({
+  cwd: root,
+  overrideConfigFile: true,
+  overrideConfig: strict,
+})
+
+async function lint(linter: ESLint, code: string, filePath = 'src/example.ts') {
+  const [result] = await linter.lintText(code, { filePath })
   return result!.messages.map((message) => ({
     ruleId: message.ruleId,
     severity: message.severity,
@@ -23,10 +29,6 @@ async function lint(code: string, filePath = 'src/example.ts') {
 }
 
 describe('netix-frontend/presets/eslint', () => {
-  it('keeps eslint-strict pointing to the hardened base preset', () => {
-    expect(strict).toBe(base)
-  })
-
   it('rejects explicit any, ts-ignore, undescribed ts-expect-error, empty catch, unused imports, and console.log', async () => {
     const code = [
       "import { readFileSync } from 'node:fs'",
@@ -41,7 +43,7 @@ describe('netix-frontend/presets/eslint', () => {
       '}',
     ].join('\n')
 
-    const messages = await lint(code)
+    const messages = await lint(baseEslint, code)
     const rules = messages.map((m) => m.ruleId)
 
     expect(rules).toContain('unused-imports/no-unused-imports')
@@ -61,7 +63,27 @@ describe('netix-frontend/presets/eslint', () => {
       '}',
     ].join('\n')
 
-    const messages = await lint(code)
+    const messages = await lint(baseEslint, code)
     expect(messages).toEqual([])
+  })
+
+  it('keeps eslint-strict linting JavaScript files as well as TypeScript files', async () => {
+    const jsCode = [
+      "import { readFileSync } from 'node:fs'",
+      'export function demo() {',
+      '  const unused = 1',
+      '  try {',
+      '    console.log("debug")',
+      '  } catch {}',
+      '}',
+    ].join('\n')
+
+    const messages = await lint(strictEslint, jsCode, 'src/example.js')
+    const rules = messages.map((m) => m.ruleId)
+
+    expect(rules).toContain('unused-imports/no-unused-imports')
+    expect(rules).toContain('@typescript-eslint/no-unused-vars')
+    expect(rules).toContain('no-console')
+    expect(rules).toContain('no-empty')
   })
 })

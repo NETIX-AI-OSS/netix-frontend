@@ -8,7 +8,8 @@
     "registry/netix/components/**/*.tsx"
   ],
   "project": ["src/**/*.{ts,tsx,js}", "registry/**/*.{ts,tsx}", "scripts/*.mjs", "tests/**/*.ts"],
-  "ignore": ["tests/fixtures/**"],
+  "ignore": ["tests/fixtures/**", "registry/_fixtures/**"],
+  "ignoreExportsUsedInFile": true,
   "rules": {
     "duplicates": "off"
   }
