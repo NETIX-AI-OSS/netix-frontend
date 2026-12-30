@@ -25,13 +25,14 @@ describe('PaginationControls', () => {
   })
 
   it('calls page handlers for first, previous, number, next and last', async () => {
+    const user = userEvent.setup({ delay: null })
     const onPageChange = vi.fn()
     render(<PaginationControls {...makeProps({ onPageChange })} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Go to first page' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Go to previous page' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Go to page 3' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Go to last page' }))
+    await user.click(screen.getByRole('button', { name: 'Go to first page' }))
+    await user.click(screen.getByRole('button', { name: 'Go to previous page' }))
+    await user.click(screen.getByRole('button', { name: 'Go to page 3' }))
+    await user.click(screen.getByRole('button', { name: 'Go to next page' }))
+    await user.click(screen.getByRole('button', { name: 'Go to last page' }))
     expect(onPageChange).toHaveBeenNthCalledWith(1, 1)
     expect(onPageChange).toHaveBeenNthCalledWith(2, 1)
     expect(onPageChange).toHaveBeenNthCalledWith(3, 3)
@@ -52,6 +53,7 @@ describe('PaginationControls', () => {
   })
 
   it('supports custom labels and page sizes', async () => {
+    const user = userEvent.setup({ delay: null })
     const onPageSizeChange = vi.fn()
     render(
       <PaginationControls
@@ -63,8 +65,8 @@ describe('PaginationControls', () => {
       />,
     )
     expect(screen.getByText('11-20/95')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('combobox', { name: 'Items per page' }))
-    await userEvent.click(await screen.findByText('25'))
+    await user.click(screen.getByRole('combobox', { name: 'Items per page' }))
+    await user.click(await screen.findByRole('option', { name: '25' }))
     expect(onPageSizeChange).toHaveBeenCalledWith(25)
   })
 
@@ -120,6 +122,7 @@ describe('PaginationControls', () => {
   })
 
   it('keeps cursor pagination controlled when neither a total nor page count exists', async () => {
+    const user = userEvent.setup({ delay: null })
     const onPageChange = vi.fn()
     render(
       <PaginationControls
@@ -132,7 +135,7 @@ describe('PaginationControls', () => {
     )
     expect(screen.getByText('Go to page 4')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Go to previous page' }))
+    await user.click(screen.getByRole('button', { name: 'Go to previous page' }))
     expect(onPageChange).toHaveBeenCalledWith(3)
   })
 })

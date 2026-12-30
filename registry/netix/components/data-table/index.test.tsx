@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -107,15 +107,16 @@ describe('DataTable', () => {
   })
 
   it('fires onRowClick only for clicks that start inside the row', async () => {
+    const user = userEvent.setup({ delay: null })
     const onRowClick = vi.fn()
     render(<Harness onRowClick={onRowClick} rowClassName={() => 'tinted'} />)
-    await userEvent.click(screen.getByText('Chiller'))
+    await user.click(screen.getByText('Chiller'))
     expect(onRowClick).toHaveBeenCalledTimes(1)
 
     // A click that bubbled out of a portalled overlay never contains the row.
     const row = screen.getAllByRole('row')[1] as HTMLElement
     Object.defineProperty(row, 'contains', { value: () => false })
-    await userEvent.click(screen.getByText('Chiller'))
+    await user.click(screen.getByText('Chiller'))
     expect(onRowClick).toHaveBeenCalledTimes(1)
   })
 
@@ -136,13 +137,19 @@ describe('DataTable', () => {
     expect(screen.getByText('sub-Chiller')).toBeInTheDocument()
   })
 
-  it('swaps the body for skeleton rows after the delay', async () => {
-    const { container } = render(<Harness loading loadingRowCount={2} />)
-    expect(screen.getByText('Chiller')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0),
-    )
-    expect(screen.queryByText('Chiller')).not.toBeInTheDocument()
+  it('swaps the body for skeleton rows after the delay', () => {
+    vi.useFakeTimers()
+    try {
+      const { container } = render(<Harness loading loadingRowCount={2} />)
+      expect(screen.getByText('Chiller')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(150)
+      })
+      expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+      expect(screen.queryByText('Chiller')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows the overlay immediately in overlay mode, over the rows it keeps visible', () => {
@@ -157,6 +164,7 @@ describe('DataTable', () => {
   })
 
   it('shows the empty state and, with filters set, a clear button', async () => {
+    const user = userEvent.setup({ delay: null })
     const updateFilters = vi.fn()
     const { rerender } = render(<Harness rows={[]} />)
     expect(screen.getByText('No data found')).toBeInTheDocument()
@@ -171,7 +179,7 @@ describe('DataTable', () => {
       />,
     )
     expect(screen.getByText('nothing')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Reset all' }))
+    await user.click(screen.getByRole('button', { name: 'Reset all' }))
     expect(updateFilters).toHaveBeenCalledWith({})
 
     rerender(
@@ -199,16 +207,17 @@ describe('DataTable', () => {
   })
 
   it('slices local rows and delegates page and page-size changes to a controlled parent', async () => {
+    const user = userEvent.setup({ delay: null })
     render(<ControlledPaginationHarness />)
     expect(screen.getByText('Chiller')).toBeInTheDocument()
     expect(screen.queryByText('Pump')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Go to page 2' }))
+    await user.click(screen.getByRole('button', { name: 'Go to page 2' }))
     expect(screen.getByTestId('pagination-state')).toHaveTextContent('2/1')
     expect(screen.getByText('Pump')).toBeInTheDocument()
     expect(screen.queryByText('Chiller')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Rows per page' }))
-    await userEvent.click(await screen.findByRole('option', { name: '2' }))
+    await user.click(screen.getByRole('combobox', { name: 'Rows per page' }))
+    await user.click(await screen.findByRole('option', { name: '2' }))
     expect(screen.getByTestId('pagination-state')).toHaveTextContent('1/2')
     expect(screen.getByText('Chiller')).toBeInTheDocument()
     expect(screen.getByText('Pump')).toBeInTheDocument()

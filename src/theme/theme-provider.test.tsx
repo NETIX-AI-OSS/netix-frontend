@@ -108,7 +108,7 @@ it('reads defaults from the <html> dataset and lets explicit props override them
   setup({ defaultTheme: 'light', storageKey: 'prop-theme', defaultStyle: 'nova' })
   expect(state()).toBe('light/light')
   expect(style()).toBe('nova')
-  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
+  await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'dark' }))
   expect(localStorage.getItem('prop-theme')).toBe('dark')
   expect(localStorage.getItem('acme-theme')).toBeNull()
 })
@@ -149,7 +149,7 @@ it.each([
   'persists %s and updates document attributes',
   async (_label, props, button, expectedKey, expectedVal, untouchedKey) => {
     setup(props)
-    await userEvent.click(screen.getByRole('button', { name: button }))
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: button }))
     expect(localStorage.getItem(expectedKey)).toBe(expectedVal)
     if (untouchedKey) expect(localStorage.getItem(untouchedKey)).toBeNull()
     if (button === 'dark') {
@@ -169,7 +169,7 @@ it('tracks a live OS change only while following system and drops the listener o
   act(() => listeners.forEach((handler) => handler({ matches: true } as MediaQueryListEvent)))
   expect(state()).toBe('system/dark')
 
-  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
+  await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'dark' }))
   act(() => listeners.forEach((handler) => handler({ matches: false } as MediaQueryListEvent)))
   expect(state()).toBe('dark/dark')
 
@@ -186,7 +186,7 @@ it('still applies choices when storage reads or writes throw', async () => {
   })
   setup({ defaultTheme: 'light' })
   expect(state()).toBe('light/light')
-  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
+  await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'dark' }))
   expect(state()).toBe('dark/dark')
 })
 
@@ -209,7 +209,7 @@ it('restores a valid stored style independently of theme and ignores invalid sto
   localStorage.setItem(STYLE_STORAGE_KEY, 'rhea')
   const first = setup({ defaultTheme: 'light' })
   expect(style()).toBe('rhea')
-  await userEvent.click(screen.getByRole('button', { name: 'dark' }))
+  await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'dark' }))
   expect(style()).toBe('rhea')
   expect(state()).toBe('dark/dark')
   first.unmount()

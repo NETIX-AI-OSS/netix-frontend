@@ -7,37 +7,40 @@ import { ConfirmModal } from '.'
 
 describe('ConfirmModal', () => {
   it('confirms and closes', async () => {
+    const user = userEvent.setup({ delay: null })
     const onConfirm = vi.fn()
     render(<ConfirmModal onConfirm={onConfirm}>Delete it?</ConfirmModal>)
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
     expect(onConfirm).toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByText('Delete it?')).not.toBeInTheDocument())
   })
 
   it('stays open and re-enables when onConfirm rejects', async () => {
+    const user = userEvent.setup({ delay: null })
     const onConfirm = vi.fn().mockRejectedValue(new Error('nope'))
     render(
       <ConfirmModal onConfirm={onConfirm} triggerText="Delete" triggerIcon={Trash2}>
         Delete it?
       </ConfirmModal>,
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
     const confirm = screen.getByRole('button', { name: 'Confirm' })
-    await userEvent.click(confirm)
+    await user.click(confirm)
     await waitFor(() => expect(confirm).toBeEnabled())
     expect(screen.getByText('Delete it?')).toBeInTheDocument()
   })
 
   it('shows an optional cancel button that closes the dialog', async () => {
+    const user = userEvent.setup({ delay: null })
     render(
       <ConfirmModal onConfirm={vi.fn()} showCancelButton cancelText="Not now">
         Delete it?
       </ConfirmModal>,
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Not now' }))
     await waitFor(() => expect(screen.queryByText('Delete it?')).not.toBeInTheDocument())
   })
 
@@ -59,12 +62,13 @@ describe('ConfirmModal', () => {
   })
 
   it('opens from a custom trigger', async () => {
+    const user = userEvent.setup({ delay: null })
     render(
       <ConfirmModal onConfirm={vi.fn()} trigger={<span>Remove</span>}>
         Delete it?
       </ConfirmModal>,
     )
-    await userEvent.click(screen.getByText('Remove'))
+    await user.click(screen.getByText('Remove'))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 

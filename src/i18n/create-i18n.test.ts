@@ -146,7 +146,7 @@ describe('createI18n', () => {
   })
 
   it('survives a localStorage accessor that throws', () => {
-    vi.stubGlobal('globalThis', globalThis)
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
       get() {
@@ -157,7 +157,11 @@ describe('createI18n', () => {
       const i18n = createI18n({ instance: createInstance(), resources })
       expect(i18n.resolvedLanguage).toBe('en')
     } finally {
-      Reflect.deleteProperty(globalThis, 'localStorage')
+      if (original) {
+        Object.defineProperty(globalThis, 'localStorage', original)
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage')
+      }
     }
   })
 

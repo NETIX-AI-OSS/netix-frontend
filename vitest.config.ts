@@ -4,6 +4,33 @@ import { defineConfig } from 'vitest/config'
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
+const domTests = [
+  'registry/**/*.test.tsx',
+  'src/hooks/**/*.test.{ts,tsx}',
+  'src/theme/**/*.test.tsx',
+  'src/utils/dom/download.test.ts',
+  'src/utils/dom/lazy-with-retry.test.tsx',
+  'src/api/dev-login.test.ts',
+  'src/i18n/create-i18n.test.ts',
+  'src/payment-notice/index.test.ts',
+  'src/tokens/theme-init.test.ts',
+]
+
+// Files that mock module graphs (vi.mock / vi.resetModules) or own module singletons stay isolated.
+const isolatedUnitTests = [
+  'src/cli/index.test.ts',
+  'src/cli/commands/add.test.ts',
+  'src/cli/commands/init.test.ts',
+  'src/cli/commands/service-add.test.ts',
+  'src/i18n/create-i18n-singleton.test.ts',
+]
+
+const isolatedDomTests = [
+  'src/hooks/use-current-user.test.tsx',
+  'src/hooks/use-permissions.test.tsx',
+  'src/tokens/theme-init.test.ts',
+]
+
 export default defineConfig({
   resolve: {
     // Registry composites are authored against app-style aliases; tests resolve them
@@ -25,8 +52,6 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    environment: 'jsdom',
-    setupFiles: ['vitest.setup.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**', 'registry/netix/components/**'],
@@ -43,5 +68,45 @@ export default defineConfig({
         },
       },
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          environment: 'node',
+          isolate: false,
+          include: ['**/*.test.{ts,tsx}'],
+          exclude: ['node_modules/**', 'dist/**', ...domTests, ...isolatedUnitTests],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'unit-isolated',
+          environment: 'node',
+          include: isolatedUnitTests,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          isolate: false,
+          setupFiles: ['vitest.setup.ts'],
+          include: domTests,
+          exclude: isolatedDomTests,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom-isolated',
+          environment: 'jsdom',
+          setupFiles: ['vitest.setup.ts'],
+          include: isolatedDomTests,
+        },
+      },
+    ],
   },
 })

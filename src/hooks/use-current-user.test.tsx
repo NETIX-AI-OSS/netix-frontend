@@ -12,7 +12,9 @@ vi.mock('envoy-ts-auth', () => ({
 }))
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider
+    client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}
+  >
     {children}
   </QueryClientProvider>
 )
