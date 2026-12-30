@@ -56,41 +56,45 @@ describe('FancyCombobox', () => {
   })
 
   it('toggles a badge off and clears everything without opening the popover', async () => {
+    const user = userEvent.setup({ delay: null })
     const onValueChange = vi.fn()
     const { container } = render(
       <FancyCombobox options={options} multiple value={['a', 'b']} onValueChange={onValueChange} />,
     )
     const icons = container.querySelectorAll('.lucide-x')
-    await userEvent.click(icons[0] as Element)
+    await user.click(icons[0] as Element)
     expect(onValueChange).toHaveBeenCalledWith(['b'])
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 
-    await userEvent.click(icons[icons.length - 1] as Element)
+    await user.click(icons[icons.length - 1] as Element)
     expect(onValueChange).toHaveBeenLastCalledWith([])
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
 
   it('selects one option and closes in single mode', async () => {
+    const user = userEvent.setup({ delay: null })
     const onValueChange = vi.fn()
     render(<FancyCombobox options={options} onValueChange={onValueChange} />)
-    await userEvent.click(screen.getByRole('button'))
-    await userEvent.click(await screen.findByText('Beta'))
+    await user.click(screen.getByRole('button'))
+    await user.click(await screen.findByText('Beta'))
     expect(onValueChange).toHaveBeenCalledWith(['b'])
     await waitFor(() => expect(screen.queryByText('Gamma')).not.toBeInTheDocument())
   })
 
   it('accumulates values and offers select-all in multiple mode', async () => {
+    const user = userEvent.setup({ delay: null })
     const onValueChange = vi.fn()
     render(<FancyCombobox options={options} multiple value={['a']} onValueChange={onValueChange} />)
-    await userEvent.click(screen.getByRole('button'))
-    await userEvent.click(await screen.findByText('Gamma'))
+    await user.click(screen.getByRole('button'))
+    await user.click(await screen.findByText('Gamma'))
     expect(onValueChange).toHaveBeenCalledWith(['a', 'c'])
 
-    await userEvent.click(screen.getByText('Select all'))
+    await user.click(screen.getByText('Select all'))
     expect(onValueChange).toHaveBeenLastCalledWith(['a', 'b', 'c'])
   })
 
   it('select-all clears when everything is already selected', async () => {
+    const user = userEvent.setup({ delay: null })
     const onValueChange = vi.fn()
     render(
       <FancyCombobox
@@ -100,12 +104,13 @@ describe('FancyCombobox', () => {
         onValueChange={onValueChange}
       />,
     )
-    await userEvent.click(screen.getAllByRole('button')[0] as Element)
-    await userEvent.click(await screen.findByText('Select all'))
+    await user.click(screen.getAllByRole('button')[0] as Element)
+    await user.click(await screen.findByText('Select all'))
     expect(onValueChange).toHaveBeenCalledWith([])
   })
 
   it('pops the last value on backspace only when search is empty, and keeps popover open on Enter', async () => {
+    const user = userEvent.setup({ delay: null })
     const onValueChange = vi.fn()
     render(
       <FancyCombobox
@@ -116,17 +121,18 @@ describe('FancyCombobox', () => {
         onValueChange={onValueChange}
       />,
     )
-    await userEvent.click(screen.getAllByRole('button')[0] as Element)
+    await user.click(screen.getAllByRole('button')[0] as Element)
     const search = await screen.findByRole('searchbox')
-    await userEvent.type(search, 'x{Backspace}')
+    await user.type(search, 'x{Backspace}')
     expect(onValueChange).not.toHaveBeenCalled()
-    await userEvent.type(search, '{Backspace}')
+    await user.type(search, '{Backspace}')
     expect(onValueChange).toHaveBeenCalledWith(['a'])
-    await userEvent.type(search, '{Enter}')
+    await user.type(search, '{Enter}')
     expect(screen.getByRole('searchbox')).toBeInTheDocument()
   })
 
   it('closes on Escape and stops scroll gestures from bubbling out of the popover', async () => {
+    const user = userEvent.setup({ delay: null })
     const onWheel = vi.fn()
     const onTouchMove = vi.fn()
     render(
@@ -134,23 +140,25 @@ describe('FancyCombobox', () => {
         <FancyCombobox options={options} onValueChange={vi.fn()} />
       </div>,
     )
-    await userEvent.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button'))
     const list = await screen.findByRole('listbox')
     fireEvent.wheel(list)
     fireEvent.touchMove(list)
     expect(onWheel).not.toHaveBeenCalled()
     expect(onTouchMove).not.toHaveBeenCalled()
-    await userEvent.keyboard('{Escape}')
+    await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
   })
 
   it('shows the type-to-search copy when searching is remote', async () => {
+    const user = userEvent.setup({ delay: null })
     render(<FancyCombobox options={[]} onSearchValueChange={vi.fn()} onValueChange={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button'))
     expect(await screen.findByText('Type to search')).toBeInTheDocument()
   })
 
   it('calls onLoadMore once the sentinel is visible', async () => {
+    const user = userEvent.setup({ delay: null })
     installObserver(true)
     const onLoadMore = vi.fn()
     render(
@@ -162,12 +170,13 @@ describe('FancyCombobox', () => {
         loading
       />,
     )
-    await userEvent.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button'))
     expect(await screen.findByText('Load more')).toBeInTheDocument()
     await waitFor(() => expect(onLoadMore).toHaveBeenCalled())
   })
 
   it('holds off while a page is already in flight even when sentinel is visible', async () => {
+    const user = userEvent.setup({ delay: null })
     installObserver(true)
     const onLoadMore = vi.fn()
     render(
@@ -179,7 +188,7 @@ describe('FancyCombobox', () => {
         onValueChange={vi.fn()}
       />,
     )
-    await userEvent.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button'))
     expect(await screen.findByText('Loading...')).toBeInTheDocument()
     expect(onLoadMore).not.toHaveBeenCalled()
   })

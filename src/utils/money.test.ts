@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { formatMinorAmount } from './money'
 
 // Intl separates a currency code with a no-break space.

@@ -4,54 +4,59 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { FormModal } from '.'
 
-const open = async (name = 'Edit') => userEvent.click(screen.getByRole('button', { name }))
+const open = async (user = userEvent.setup({ delay: null }), name = 'Edit') =>
+  user.click(screen.getByRole('button', { name }))
 
 describe('FormModal', () => {
   it('opens from the default trigger and submits', async () => {
+    const user = userEvent.setup({ delay: null })
     const onSubmit = vi.fn()
     render(
       <FormModal onSubmit={onSubmit} header="Edit asset">
         <p>body</p>
       </FormModal>,
     )
-    await open()
+    await open(user)
     expect(screen.getByText('Edit asset')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(onSubmit).toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByText('body')).not.toBeInTheDocument())
   })
 
   it('keeps the dialog open when onSubmit returns false', async () => {
+    const user = userEvent.setup({ delay: null })
     render(
       <FormModal onSubmit={async () => false} actionButtonText="Apply">
         <p>body</p>
       </FormModal>,
     )
-    await open()
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await open(user)
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
     expect(screen.getByText('body')).toBeInTheDocument()
   })
 
   it('keeps the dialog open and clears the busy state when onSubmit rejects', async () => {
+    const user = userEvent.setup({ delay: null })
     const onSubmit = vi.fn().mockRejectedValue(new Error('nope'))
     render(<FormModal onSubmit={onSubmit}>body</FormModal>)
-    await open()
+    await open(user)
     const save = screen.getByRole('button', { name: 'Save' })
-    await userEvent.click(save)
+    await user.click(save)
     await waitFor(() => expect(save).toBeEnabled())
     expect(screen.getByText('body')).toBeInTheDocument()
   })
 
   it('closes via cancel and reports it upward', async () => {
+    const user = userEvent.setup({ delay: null })
     const onOpenChange = vi.fn()
     render(
       <FormModal onSubmit={vi.fn()} onOpenChange={onOpenChange} cancelButtonText="Dismiss">
         body
       </FormModal>,
     )
-    await open()
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await open(user)
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 
@@ -66,12 +71,13 @@ describe('FormModal', () => {
   })
 
   it('opens from a custom trigger', async () => {
+    const user = userEvent.setup({ delay: null })
     render(
       <FormModal onSubmit={vi.fn()} trigger={<span>Open me</span>}>
         body
       </FormModal>,
     )
-    await userEvent.click(screen.getByText('Open me'))
+    await user.click(screen.getByText('Open me'))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 

@@ -28,16 +28,17 @@ function renderFilter(
   return { ...view, toggleSorting, results }
 }
 
-const openPopover = async (container: HTMLElement) => {
-  await userEvent.click(container.querySelector('[data-slot="popover-trigger"]') as Element)
+const openPopover = async (container: HTMLElement, user = userEvent.setup({ delay: null })) => {
+  await user.click(container.querySelector('[data-slot="popover-trigger"]') as Element)
 }
 
 describe('ColumnFilter', () => {
   it('applies a typed value, submits on Enter, and closes the popover', async () => {
+    const user = userEvent.setup({ delay: null })
     const { container, results } = renderFilter({ key: 'name' }, { page: '1' })
 
-    await openPopover(container)
-    await userEvent.type(await screen.findByPlaceholderText('Search'), 'pump{Enter}')
+    await openPopover(container, user)
+    await user.type(await screen.findByPlaceholderText('Search'), 'pump{Enter}')
 
     await waitFor(() => expect(results).toEqual([{ page: '1', name: 'pump' }]))
     await waitFor(() => expect(screen.queryByPlaceholderText('Search')).not.toBeInTheDocument())
@@ -46,6 +47,7 @@ describe('ColumnFilter', () => {
   it.each(['search', 'reset', 'sort'] as const)(
     'calls onError, drops no filters, and re-enables controls when %s transformer rejects',
     async (action) => {
+      const user = userEvent.setup({ delay: null })
       const transformer = vi.fn().mockRejectedValue(new Error('boom'))
       const onError = vi.fn()
       const { container, results } = renderFilter(
@@ -55,12 +57,12 @@ describe('ColumnFilter', () => {
       )
 
       if (action === 'sort') {
-        await userEvent.click(screen.getByTestId('column-filter-sort'))
+        await user.click(screen.getByTestId('column-filter-sort'))
         await waitFor(() => expect(onError).toHaveBeenCalled())
-        await openPopover(container)
+        await openPopover(container, user)
       } else {
-        await openPopover(container)
-        await userEvent.click(
+        await openPopover(container, user)
+        await user.click(
           screen.getByRole('button', { name: action === 'search' ? 'Search' : 'Reset' }),
         )
         await waitFor(() => expect(onError).toHaveBeenCalled())
@@ -75,19 +77,20 @@ describe('ColumnFilter', () => {
   )
 
   it('drops its own key and transformer-derived keys on reset, tolerating empty filters', async () => {
+    const user = userEvent.setup({ delay: null })
     const transformer = vi.fn().mockResolvedValue({ name__icontains: undefined })
     const { container, results } = renderFilter(
       { key: 'name', transformer },
       { name: 'pump', name__icontains: 'pump', other: 'keep' },
     )
 
-    await openPopover(container)
-    await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    await openPopover(container, user)
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
     await waitFor(() => expect(results).toEqual([{ other: 'keep' }]))
 
     const empty = renderFilter({ key: 'name', transformer: vi.fn().mockResolvedValue({}) })
-    await openPopover(empty.container)
-    await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    await openPopover(empty.container, user)
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
     await waitFor(() => expect(empty.results).toEqual([{}]))
   })
 
@@ -114,19 +117,21 @@ describe('ColumnFilter', () => {
   })
 
   it('toggles between ascending and descending ordering when the sort glyph is clicked', async () => {
+    const user = userEvent.setup({ delay: null })
     const asc = renderFilter({ key: 'name', sort: 'name' }, {}, undefined, false)
-    await userEvent.click(screen.getByTestId('column-filter-sort'))
+    await user.click(screen.getByTestId('column-filter-sort'))
     expect(asc.toggleSorting).toHaveBeenCalledWith(false)
     await waitFor(() => expect(asc.results).toEqual([{ ordering: 'name' }]))
 
     asc.unmount()
     const desc = renderFilter({ key: 'name', sort: 'name' }, {}, undefined, 'asc')
-    await userEvent.click(screen.getByTestId('column-filter-sort'))
+    await user.click(screen.getByTestId('column-filter-sort'))
     expect(desc.toggleSorting).toHaveBeenCalledWith(true)
     await waitFor(() => expect(desc.results).toEqual([{ ordering: '-name' }]))
   })
 
   it('drives a static option list in both multiple and single-select modes', async () => {
+    const user = userEvent.setup({ delay: null })
     const options = [
       { label: 'Open', value: 'open' },
       { label: 'Closed', value: 'closed' },
@@ -136,28 +141,29 @@ describe('ColumnFilter', () => {
       { status: 'open' },
       { translateOptionLabel: (label) => label.toUpperCase() },
     )
-    await openPopover(multi.container)
+    await openPopover(multi.container, user)
     expect(await screen.findByText('OPEN')).toBeInTheDocument()
-    await userEvent.click(screen.getByText('CLOSED'))
-    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(screen.getByText('CLOSED'))
+    await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(multi.results).toEqual([{ status: 'open,closed' }]))
 
     multi.unmount()
     const single = renderFilter({ key: 'status', options }, { status: 'open' })
-    await openPopover(single.container)
-    await userEvent.click(await screen.findByText('Closed'))
-    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await openPopover(single.container, user)
+    await user.click(await screen.findByText('Closed'))
+    await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(single.results).toEqual([{ status: 'closed' }]))
 
     single.unmount()
     const deselect = renderFilter({ key: 'status', options }, { status: 'open' })
-    await openPopover(deselect.container)
-    await userEvent.click(await screen.findByText('Open'))
-    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await openPopover(deselect.container, user)
+    await user.click(await screen.findByText('Open'))
+    await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(deselect.results).toEqual([{ status: '' }]))
   })
 
   it('queries remote options through the injected list hook and hydrates pre-selected ids', async () => {
+    const user = userEvent.setup({ delay: null })
     const useList = vi.fn().mockReturnValue({ data: ['raw'], isLoading: true })
     const useOptions = vi.fn().mockReturnValue([])
     const { container, unmount } = renderFilter(
@@ -166,12 +172,12 @@ describe('ColumnFilter', () => {
       { listParams: { organization: 7 }, queryOptionKey: 'swr', debounceMs: 0 },
     )
 
-    await openPopover(container)
+    await openPopover(container, user)
     expect(useList).toHaveBeenCalledWith(
       { organization: 7, search: '', id: '42' },
       { swr: { enabled: true } },
     )
-    await userEvent.type(await screen.findByRole('searchbox'), 'pu')
+    await user.type(await screen.findByRole('searchbox'), 'pu')
     await waitFor(() =>
       expect(useList).toHaveBeenLastCalledWith(
         { organization: 7, search: 'pu', id: undefined },
@@ -188,7 +194,7 @@ describe('ColumnFilter', () => {
       {},
       { labels: { noDataFound: 'Nada' } },
     )
-    await openPopover(empty.container)
+    await openPopover(empty.container, user)
     expect(await screen.findByText('Nada')).toBeInTheDocument()
     expect(settled).toHaveBeenCalledWith(
       { search: '', id: undefined },

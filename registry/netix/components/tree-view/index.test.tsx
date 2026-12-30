@@ -19,23 +19,25 @@ describe('TreeView', () => {
   })
 
   it('expands everything by default and collapses on toggle', async () => {
+    const user = userEvent.setup({ delay: null })
     const onItemToggle = vi.fn()
     render(<TreeView items={items} onItemToggle={onItemToggle} />)
     expect(screen.getByText('Child')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse Root' }))
+    await user.click(screen.getByRole('button', { name: 'Collapse Root' }))
     expect(onItemToggle).toHaveBeenCalledWith(items[0], false)
     expect(screen.queryByText('Child')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Expand Root' }))
+    await user.click(screen.getByRole('button', { name: 'Expand Root' }))
     expect(onItemToggle).toHaveBeenLastCalledWith(items[0], true)
   })
 
   it('starts collapsed when defaultExpandAll is off and prunes stale expanded ids', async () => {
+    const user = userEvent.setup({ delay: null })
     const { rerender } = render(<TreeView items={items} defaultExpandAll={false} />)
     expect(screen.queryByText('Child')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Expand Root' }))
+    await user.click(screen.getByRole('button', { name: 'Expand Root' }))
     expect(screen.getByText('Child')).toBeInTheDocument()
 
     // Reloading with the same node keeps it expanded; dropping it prunes its id even if it returns.
@@ -53,9 +55,10 @@ describe('TreeView', () => {
   })
 
   it('selects an item and marks it', async () => {
+    const user = userEvent.setup({ delay: null })
     const onItemSelect = vi.fn()
     render(<TreeView items={items} selectedId="2" onItemSelect={onItemSelect} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Leaf' }))
+    await user.click(screen.getByRole('button', { name: 'Leaf' }))
     expect(onItemSelect).toHaveBeenCalledWith(items[1])
     expect(screen.getAllByRole('treeitem')[2]).toHaveAttribute('aria-selected', 'true')
   })

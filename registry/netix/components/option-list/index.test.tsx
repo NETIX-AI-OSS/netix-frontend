@@ -11,13 +11,15 @@ const items = (onSelect = vi.fn()): OptionListItem[] => [
 
 describe('OptionList', () => {
   it('filters itself when no search handler is injected', async () => {
+    const user = userEvent.setup({ delay: null })
     render(<OptionList items={items()} placeholder="Search" empty="none" />)
-    await userEvent.type(screen.getByRole('searchbox'), ' bet ')
+    await user.type(screen.getByRole('searchbox'), ' bet ')
     expect(screen.queryByText('Alpha')).not.toBeInTheDocument()
     expect(screen.getByText('Beta')).toBeInTheDocument()
   })
 
   it('delegates searching and skips local filtering when a handler is injected', async () => {
+    const user = userEvent.setup({ delay: null })
     const onSearchValueChange = vi.fn()
     render(
       <OptionList
@@ -28,18 +30,20 @@ describe('OptionList', () => {
         onSearchValueChange={onSearchValueChange}
       />,
     )
-    await userEvent.type(screen.getByRole('searchbox'), 'q')
+    await user.type(screen.getByRole('searchbox'), 'q')
     expect(onSearchValueChange).toHaveBeenCalledWith('zzzq')
     expect(screen.getByText('Alpha')).toBeInTheDocument()
   })
 
   it('renders the empty slot when nothing matches', async () => {
+    const user = userEvent.setup({ delay: null })
     render(<OptionList items={items()} placeholder="Search" empty="Nothing" />)
-    await userEvent.type(screen.getByRole('searchbox'), 'zzz')
+    await user.type(screen.getByRole('searchbox'), 'zzz')
     expect(screen.getByText('Nothing')).toBeInTheDocument()
   })
 
   it('selects on click and on keyboard, and marks the selected option', async () => {
+    const user = userEvent.setup({ delay: null })
     const onSelect = vi.fn()
     render(
       <OptionList
@@ -54,14 +58,15 @@ describe('OptionList', () => {
     expect(screen.getByText('foot')).toBeInTheDocument()
     expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true')
 
-    await userEvent.click(screen.getByText('Alpha'))
+    await user.click(screen.getByText('Alpha'))
     screen.getAllByRole('option')[0]?.focus()
-    await userEvent.keyboard('{Enter} ')
-    await userEvent.keyboard('{Escape}')
+    await user.keyboard('{Enter} ')
+    await user.keyboard('{Escape}')
     expect(onSelect).toHaveBeenCalledTimes(3)
   })
 
   it('forwards key presses from the search box', async () => {
+    const user = userEvent.setup({ delay: null })
     const onSearchKeyDown = vi.fn()
     render(
       <OptionList
@@ -71,7 +76,7 @@ describe('OptionList', () => {
         onSearchKeyDown={onSearchKeyDown}
       />,
     )
-    await userEvent.type(screen.getByRole('searchbox'), '{Enter}')
+    await user.type(screen.getByRole('searchbox'), '{Enter}')
     expect(onSearchKeyDown).toHaveBeenCalled()
   })
 })
